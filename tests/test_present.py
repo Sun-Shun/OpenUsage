@@ -1,0 +1,101 @@
+import unittest
+
+from usage_dock.model import ProviderSnapshot, UsageWindow
+from usage_dock.present import (
+    apply_order,
+    clamp_round,
+    fill_fraction,
+    format_remaining,
+    has_usage,
+    label_for_minutes,
+    shown_percent,
+    tone,
+    windows_from_rate_limits,
+)
+from usage_dock.settings import Settings
+
+
+class PresentTest(unittest.TestCase):
+    def test_thresholds_follow_consumption(self):
+        self.assertEqual(tone(0), "green")
+        self.assertEqual(tone(79.4), "green")
+        self.assertEqual(tone(80), "yellow")
+        self.assertEqual(tone(89.4), "yellow")
+        self.assertEqual(tone(90), "red")
+        self.assertEqual(tone(None), "muted")
+
+    def test_used_and_remaining_share_one_rounded_value(self):
+        self.assertEqual(shown_percent(66.2, True), 66)
+        self.assertEqual(shown_percent(66.2, False), 34)
+        self.assertAlmostEqual(fill_fraction(66.2, True), 0.66)
+        self.assertAlmostEqual(fill_fraction(66.2, False), 0.34)
+        self.assertEqual(clamp_round(float("nan")), 0)
+        self.assertEqual(clamp_round(140), 100)
+
+    def test_window_labels_and_codex_payload(self):
+        self.assertEqual(label_for_minutes(300, "x"), "5h")
+        self.assertEqual(label_for_minutes(10080, "x"), "wk")
+        self.assertEqual(label_for_minutes(43200, "x"), "30d")
+        windows = windows_from_rate_limits(
+            {
+                "primary": {"used_percent": 66, "window_minutes": 300, "resets_at": 100},
+                "secondary": {"used_percent": 18, "window_minutes": 10080, "resets_at": 200},
+                "plan_type": "plus",
+            }
+        )
+        self.assertEqual([item.label for item in windows], ["5h", "wk"])
+        self.assertEqual(windows[0].used_percent, 66)
+
+    def test_monthly_spend_cap_when_windows_missing(self):
+        windows = windows_from_rate_limits(
+            {"primary": None, "secondary": None, "individual_limit": {"remaining_percent": 40, "resets_at": 5}}
+        )
+        self.assertEqual(len(windows), 1)
+        self.assertEqual(windows[0].key, "monthly")
+        self.assertEqual(windows[0].used_percent, 60)
+
+    def test_custom_order_keeps_tools_in_place(self):
+        snaps = [ProviderSnapshot(id="b", name="B", mark="B"), ProviderSnapshot(id="a", name="A", mark="A")]
+        ordered = apply_order(snaps, ["a", "b"])
+        self.assertEqual([item.id for item in ordered], ["a", "b"])
+        unknown = apply_order(snaps + [ProviderSnapshot(id="c", name="C", mark="C")], ["b"])
+        self.assertEqual([item.id for item in unknown], ["b", "a", "c"])
+
+    def test_reset_countdown(self):
+        now = 1_796_270_000
+        self.assertEqual(format_remaining(now + 2 * 3600 + 33 * 60, now), "2h 33m")
+        self.assertEqual(format_remaining((now + 90) * 1000, now), "1m")
+
+    def test_has_usage_and_hide_empty_default(self):
+        self.assertTrue(Settings().hide_empty)
+        self.assertFalse(has_usage(ProviderSnapshot(id="copilot", name="Copilot", mark="●")))
+        self.assertFalse(
+            has_usage(
+                ProviderSnapshot(
+                    id="empty",
+                    name="Empty",
+                    mark="E",
+                    windows=[UsageWindow("session", "5h", detail="  ")],
+                )
+            )
+        )
+        self.assertTrue(
+            has_usage(
+                ProviderSnapshot(
+                    id="codex",
+                    name="Codex",
+                    mark="⚙",
+                    windows=[UsageWindow("session", "5h", used_percent=10)],
+                )
+            )
+        )
+        self.assertTrue(
+            has_usage(ProviderSnapshot(id="opencode", name="OpenCode", mark="◇", note="$0.10"))
+        )
+        self.assertTrue(
+            has_usage(ProviderSnapshot(id="cursor", name="Cursor", mark="▶", error="网络失败"))
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

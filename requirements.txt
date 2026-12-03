@@ -1,0 +1,2 @@
+PyGObject>=3.40
+secretstorage>=3.3

@@ -1,0 +1,10 @@
+{
+  "id": "grok",
+  "name": "Grok",
+  "mark": "G",
+  "plan": "Super",
+  "windows": [
+    {"key": "session", "label": "5h", "usedPercent": 12, "resetsAt": 1796300000},
+    {"key": "weekly", "label": "wk", "usedPercent": 40, "resetsAt": 1796900000}
+  ]
+}
