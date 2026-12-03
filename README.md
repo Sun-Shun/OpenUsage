@@ -11,6 +11,7 @@ An always-on-top, lightweight desktop usage dock for local AI coding tools on Li
 - **Unified Meters & Threshold Colors**: Toggle between **Used** and **Remaining** percentages; bar fill follows your choice while colors always reflect consumption (`<80%` green, `80%–89%` yellow, `>=90%` red).
 - **Compact & Detailed Views**: Compact mode displays each tool's tightest quota window; click the title bar (or switch in Settings) to expand all quota windows, reset countdowns, and Cursor's team pooled usage (`0.43 / 1,750$`).
 - **Auto-Discovery of Local AI Tools**: Automatically scans `usage_dock/providers/*.py` and `~/.config/usage-dock/providers/*.py` on refresh. Tools without usage data can be auto-hidden (`hide_empty`), or toggled individually from the inline Settings panel.
+- **Custom 7-Day Budgets**: For pay-as-you-go / spend-based tools (like Claude, Gemini, Cline, Aider), set an optional USD budget in Settings to render a percentage progress bar alongside cost & token counts.
 - **Smooth Drag & Resize**:
   - Drag the title bar to move the dock.
   - Drag `⋮` on the left of any card to reorder tools with a live drop indicator.

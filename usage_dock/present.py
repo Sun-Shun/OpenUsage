@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
+import re
 import time
 
 from .model import ProviderSnapshot, UsageWindow
+
+_COST_RE = re.compile(r"\$([0-9]+(?:\.[0-9]+)?)")
 
 
 def clamp_round(value: float) -> int:
@@ -93,6 +97,47 @@ def has_usage(snap: ProviderSnapshot) -> bool:
     if any(w.used_percent is not None or (w.detail and w.detail.strip()) for w in snap.windows):
         return True
     return bool((snap.note and snap.note.strip()) or (snap.error and snap.error.strip()))
+
+
+def apply_budget(snap: ProviderSnapshot, budget: float | None) -> ProviderSnapshot:
+    if budget is None or not math.isfinite(budget) or budget <= 0:
+        return snap
+    target_idx: int | None = None
+    for idx, win in enumerate(snap.windows):
+        if win.used_percent is not None or not win.detail:
+            continue
+        if _COST_RE.search(win.detail):
+            if win.key == "weekly" or win.label == "7d":
+                target_idx = idx
+                break
+            if target_idx is None:
+                target_idx = idx
+    if target_idx is not None:
+        win = snap.windows[target_idx]
+        match = _COST_RE.search(win.detail or "")
+        if match:
+            cost = float(match.group(1))
+            pct = max(0.0, min(100.0, (cost / budget) * 100.0))
+            budget_str = f"${int(round(budget))}" if abs(budget - round(budget)) < 0.005 else f"${budget:.2f}"
+            new_detail = (win.detail or "").replace(match.group(0), f"{match.group(0)} / {budget_str}", 1)
+            new_windows = list(snap.windows)
+            new_windows[target_idx] = replace(win, used_percent=pct, detail=new_detail)
+            return replace(snap, windows=new_windows)
+    if not snap.windows and snap.note:
+        match = _COST_RE.search(snap.note)
+        if match:
+            cost = float(match.group(1))
+            pct = max(0.0, min(100.0, (cost / budget) * 100.0))
+            budget_str = f"${int(round(budget))}" if abs(budget - round(budget)) < 0.005 else f"${budget:.2f}"
+            new_detail = snap.note.replace(match.group(0), f"{match.group(0)} / {budget_str}", 1)
+            return replace(snap, windows=[UsageWindow("budget", "预算", used_percent=pct, detail=new_detail)])
+    return snap
+
+
+def apply_budgets(snaps: list[ProviderSnapshot], budgets: dict[str, float] | None) -> list[ProviderSnapshot]:
+    if not budgets:
+        return snaps
+    return [apply_budget(snap, budgets.get(snap.id)) for snap in snaps]
 
 
 def apply_order(snaps: list[ProviderSnapshot], order: list[str] | None) -> list[ProviderSnapshot]:

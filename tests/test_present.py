@@ -2,6 +2,7 @@ import unittest
 
 from usage_dock.model import ProviderSnapshot, UsageWindow
 from usage_dock.present import (
+    apply_budgets,
     apply_order,
     clamp_round,
     fill_fraction,
@@ -95,6 +96,30 @@ class PresentTest(unittest.TestCase):
         self.assertTrue(
             has_usage(ProviderSnapshot(id="cursor", name="Cursor", mark="▶", error="网络失败"))
         )
+
+    def test_apply_budgets_converts_spend_to_percent_bar(self):
+        s = Settings(budgets={"claude": 20, "bad": -5, "nan": "oops"})
+        self.assertEqual(s.budgets, {"claude": 20.0})
+        snaps = [
+            ProviderSnapshot(
+                id="claude",
+                name="Claude",
+                mark="✳",
+                windows=[
+                    UsageWindow("session", "5h", detail="$0.50 · 10k tok"),
+                    UsageWindow("weekly", "7d", detail="$5.00 · 100k tok"),
+                ],
+            ),
+            ProviderSnapshot(id="aider", name="Aider", mark="⚡", note="$2.50 · 5k tok"),
+        ]
+        out = apply_budgets(snaps, {"claude": 20.0, "aider": 10.0})
+        self.assertIsNone(out[0].windows[0].used_percent)
+        self.assertAlmostEqual(out[0].windows[1].used_percent, 25.0)
+        self.assertEqual(out[0].windows[1].detail, "$5.00 / $20 · 100k tok")
+        self.assertAlmostEqual(out[1].windows[0].used_percent, 25.0)
+        self.assertEqual(out[1].windows[0].detail, "$2.50 / $10 · 5k tok")
+        # Original snapshot remains unmutated
+        self.assertIsNone(snaps[0].windows[1].used_percent)
 
 
 if __name__ == "__main__":

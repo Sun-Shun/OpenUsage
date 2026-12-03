@@ -33,10 +33,25 @@ class Settings:
     order: list[str] | None = None
     user_sized: bool = False
     hide_empty: bool = True
+    budgets: dict[str, float] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.hide_empty, bool):
             self.hide_empty = True
+        if not isinstance(self.budgets, dict):
+            self.budgets = {}
+        else:
+            cleaned: dict[str, float] = {}
+            for key, val in self.budgets.items():
+                if not isinstance(key, str) or isinstance(val, bool):
+                    continue
+                try:
+                    num = float(val)
+                except (TypeError, ValueError):
+                    continue
+                if num > 0 and num == num:
+                    cleaned[key] = num
+            self.budgets = cleaned
         if self.density not in {"compact", "detailed"}:
             self.density = "compact"
         if self.hidden is None:

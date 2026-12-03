@@ -17,6 +17,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 from .cache import invalidate, set_ttl
 from .model import ProviderSnapshot, UsageWindow
 from .present import (
+    apply_budgets,
     apply_order,
     fill_fraction,
     format_remaining,
@@ -122,6 +123,18 @@ button.pill, button.pill:hover, button.pill:active {
 button.pill.on {
   background-color: rgba(61, 220, 151, 0.22);
   color: #3ddc97;
+}
+entry.budget-entry {
+  background-color: rgba(255, 255, 255, 0.06);
+  color: #ececee;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  padding: 2px 6px;
+  min-height: 0;
+  font-size: 11px;
+}
+entry.budget-entry:focus {
+  border-color: rgba(115, 168, 250, 0.75);
 }
 .sep { background-color: rgba(255, 255, 255, 0.08); min-height: 1px; }
 """
@@ -306,62 +319,95 @@ class ToolIcon(Gtk.DrawingArea):
 
         pid = self.provider_id
         if pid == "cursor":
-            cr.move_to(cx - s * 0.65, cy - s * 0.85)
-            cr.line_to(cx + s * 0.85, cy - s * 0.10)
-            cr.line_to(cx + s * 0.05, cy + s * 0.15)
-            cr.line_to(cx - s * 0.25, cy + s * 0.90)
+            # Cursor isometric 3D cube mark
+            cr.set_line_width(1.35)
+            pts = [
+                (cx, cy - s * 0.92),
+                (cx + s * 0.80, cy - s * 0.46),
+                (cx + s * 0.80, cy + s * 0.46),
+                (cx, cy + s * 0.92),
+                (cx - s * 0.80, cy + s * 0.46),
+                (cx - s * 0.80, cy - s * 0.46),
+            ]
+            cr.move_to(*pts[0])
+            for px, py in pts[1:]:
+                cr.line_to(px, py)
+            cr.close_path()
+            cr.stroke()
+            # Inner cube facet
+            cr.move_to(cx, cy)
+            cr.line_to(cx + s * 0.80, cy - s * 0.46)
+            cr.move_to(cx, cy)
+            cr.line_to(cx - s * 0.80, cy - s * 0.46)
+            cr.move_to(cx, cy)
+            cr.line_to(cx, cy + s * 0.92)
+            cr.stroke()
+            # Bright top-right highlight triangle
+            cr.move_to(cx, cy - s * 0.92)
+            cr.line_to(cx + s * 0.80, cy - s * 0.46)
+            cr.line_to(cx, cy)
             cr.close_path()
             cr.fill()
         elif pid == "codex":
-            cr.set_line_width(1.6)
-            cr.move_to(cx - s * 0.70, cy - s * 0.45)
-            cr.line_to(cx - s * 0.10, cy)
-            cr.line_to(cx - s * 0.70, cy + s * 0.45)
-            cr.stroke()
-            cr.move_to(cx + s * 0.05, cy + s * 0.45)
-            cr.line_to(cx + s * 0.75, cy + s * 0.45)
-            cr.stroke()
+            # OpenAI / Codex 6-petal interlocking knot
+            cr.set_line_width(1.25)
+            ring_r = s * 0.44
+            offset = s * 0.38
+            for idx in range(6):
+                ang = idx * math.pi / 3.0 - math.pi / 2.0
+                px = cx + math.cos(ang) * offset
+                py = cy + math.sin(ang) * offset
+                cr.arc(px, py, ring_r, ang - 1.15, ang + 1.45)
+                cr.stroke()
         elif pid == "antigravity":
-            cr.set_line_width(1.7)
-            cr.move_to(cx - s * 0.75, cy + s * 0.75)
-            cr.line_to(cx, cy - s * 0.82)
-            cr.line_to(cx + s * 0.75, cy + s * 0.75)
+            # Antigravity sleek orbital A / lifted delta
+            cr.set_line_width(1.65)
+            cr.move_to(cx - s * 0.68, cy + s * 0.78)
+            cr.curve_to(cx - s * 0.38, cy - s * 0.15, cx - s * 0.16, cy - s * 0.82, cx, cy - s * 0.85)
+            cr.curve_to(cx + s * 0.16, cy - s * 0.82, cx + s * 0.38, cy - s * 0.15, cx + s * 0.68, cy + s * 0.78)
             cr.stroke()
-            cr.move_to(cx - s * 0.42, cy + s * 0.25)
-            cr.line_to(cx + s * 0.42, cy + s * 0.25)
+            cr.move_to(cx - s * 0.85, cy + s * 0.35)
+            cr.curve_to(cx - s * 0.25, cy - s * 0.05, cx + s * 0.25, cy - s * 0.05, cx + s * 0.85, cy + s * 0.35)
             cr.stroke()
         elif pid == "claude":
-            cr.set_line_width(1.45)
-            for idx in range(8):
-                ang = idx * math.pi / 4.0
-                cr.move_to(cx + math.cos(ang) * (s * 0.20), cy + math.sin(ang) * (s * 0.20))
-                cr.line_to(cx + math.cos(ang) * (s * 0.88), cy + math.sin(ang) * (s * 0.88))
+            # Claude 12-ray starburst asterisk
+            cr.set_line_width(1.35)
+            for idx in range(12):
+                ang = idx * math.pi / 6.0
+                inner = s * 0.18 if idx % 2 == 0 else s * 0.28
+                outer = s * 0.92 if idx % 2 == 0 else s * 0.72
+                cr.move_to(cx + math.cos(ang) * inner, cy + math.sin(ang) * inner)
+                cr.line_to(cx + math.cos(ang) * outer, cy + math.sin(ang) * outer)
                 cr.stroke()
         elif pid == "gemini":
+            # Gemini 4-point concave sparkle star
             cr.move_to(cx, cy - s * 0.95)
-            cr.curve_to(cx + s * 0.12, cy - s * 0.12, cx + s * 0.12, cy - s * 0.12, cx + s * 0.95, cy)
-            cr.curve_to(cx + s * 0.12, cy + s * 0.12, cx + s * 0.12, cy + s * 0.12, cx, cy + s * 0.95)
-            cr.curve_to(cx - s * 0.12, cy + s * 0.12, cx - s * 0.12, cy + s * 0.12, cx - s * 0.95, cy)
-            cr.curve_to(cx - s * 0.12, cy - s * 0.12, cx - s * 0.12, cy - s * 0.12, cx, cy - s * 0.95)
+            cr.curve_to(cx + s * 0.14, cy - s * 0.14, cx + s * 0.14, cy - s * 0.14, cx + s * 0.95, cy)
+            cr.curve_to(cx + s * 0.14, cy + s * 0.14, cx + s * 0.14, cy + s * 0.14, cx, cy + s * 0.95)
+            cr.curve_to(cx - s * 0.14, cy + s * 0.14, cx - s * 0.14, cy + s * 0.14, cx - s * 0.95, cy)
+            cr.curve_to(cx - s * 0.14, cy - s * 0.14, cx - s * 0.14, cy - s * 0.14, cx, cy - s * 0.95)
             cr.close_path()
             cr.fill()
         elif pid == "opencode":
+            # OpenCode nested square frame + inner solid block
             cr.set_line_width(1.5)
-            cr.move_to(cx, cy - s * 0.85)
-            cr.line_to(cx + s * 0.85, cy)
-            cr.line_to(cx, cy + s * 0.85)
-            cr.line_to(cx - s * 0.85, cy)
-            cr.close_path()
+            cr.rectangle(cx - s * 0.78, cy - s * 0.78, s * 1.56, s * 1.56)
             cr.stroke()
-            cr.arc(cx, cy, s * 0.24, 0, 2 * math.pi)
+            cr.rectangle(cx - s * 0.32, cy - s * 0.32, s * 0.64, s * 0.64)
             cr.fill()
         elif pid == "copilot":
-            cr.set_line_width(1.5)
-            _rounded(cr, cx - s * 0.85, cy - s * 0.42, s * 1.70, s * 0.92, s * 0.40)
+            # GitHub Copilot visor + goggles
+            cr.set_line_width(1.45)
+            _rounded(cr, cx - s * 0.88, cy - s * 0.36, s * 1.76, s * 0.88, s * 0.40)
             cr.stroke()
-            cr.arc(cx - s * 0.34, cy + s * 0.04, s * 0.18, 0, 2 * math.pi)
-            cr.arc(cx + s * 0.34, cy + s * 0.04, s * 0.18, 0, 2 * math.pi)
+            cr.arc(cx - s * 0.35, cy + s * 0.08, s * 0.19, 0, 2 * math.pi)
+            cr.arc(cx + s * 0.35, cy + s * 0.08, s * 0.19, 0, 2 * math.pi)
             cr.fill()
+            cr.move_to(cx - s * 0.55, cy - s * 0.38)
+            cr.line_to(cx - s * 0.72, cy - s * 0.74)
+            cr.move_to(cx + s * 0.55, cy - s * 0.38)
+            cr.line_to(cx + s * 0.72, cy - s * 0.74)
+            cr.stroke()
         elif pid == "cline":
             cr.set_line_width(1.7)
             cr.arc(cx + s * 0.12, cy, s * 0.65, 0.55, 2 * math.pi - 0.55)
@@ -682,6 +728,7 @@ class UsageDock(Gtk.Window):
         self._anchored = bool(self.settings.user_placed)
         self._save_timer = 0
         self._tools_sig: tuple | None = None
+        self._budget_timers: dict[str, int] = {}
         self._settings_open = False
         self._timer = 0
         set_ttl(self.settings.refresh_seconds)
@@ -741,6 +788,9 @@ class UsageDock(Gtk.Window):
         if self._auto_scroll_id:
             GLib.source_remove(self._auto_scroll_id)
             self._auto_scroll_id = 0
+        for timer_id in self._budget_timers.values():
+            GLib.source_remove(timer_id)
+        self._budget_timers.clear()
         if self._save_timer:
             GLib.source_remove(self._save_timer)
             self._save_timer = 0
@@ -867,7 +917,7 @@ class UsageDock(Gtk.Window):
         sep2.get_style_context().add_class("sep")
         box.pack_start(sep2, False, False, 2)
 
-        box.pack_start(_label("本地工具管理", "section"), False, False, 0)
+        box.pack_start(_label("本地工具管理（可设 7 天预算 $）", "section"), False, False, 0)
         self._tools_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.pack_start(self._tools_box, False, False, 0)
 
@@ -932,10 +982,31 @@ class UsageDock(Gtk.Window):
         for child in self._tools_box.get_children():
             self._tools_box.remove(child)
             child.destroy()
+        budgets = self.settings.budgets or {}
+        native_quota = {"cursor", "codex", "antigravity"}
         for ident, name, mark in tools:
             row = Gtk.Box(spacing=6)
             row.pack_start(ToolIcon(ident, mark, accent_for(ident), size=16), False, False, 0)
             row.pack_start(_label(name, expand=True), True, True, 0)
+            snap = self._snaps_by_id.get(ident)
+            has_native = ident in native_quota or (
+                snap is not None and any(w.used_percent is not None for w in snap.windows)
+            )
+            if not has_native:
+                entry = Gtk.Entry()
+                entry.get_style_context().add_class("budget-entry")
+                entry.set_width_chars(6)
+                entry.set_max_length(10)
+                entry.set_placeholder_text("预算$")
+                entry.set_tooltip_text("设置 7 天预算（美元），填后显示进度条")
+                entry.set_input_purpose(Gtk.InputPurpose.NUMBER)
+                if ident in budgets:
+                    val = budgets[ident]
+                    entry.set_text(str(int(val)) if abs(val - round(val)) < 0.005 else f"{val:.2f}")
+                entry.connect("changed", self._on_budget_changed, ident)
+                entry.connect("activate", self._on_budget_commit, ident)
+                entry.connect("focus-out-event", self._on_budget_focus_out, ident)
+                row.pack_start(entry, False, False, 0)
             shown = ident not in hidden
             btn = Gtk.Button(label="显示" if shown else "已隐藏")
             btn.get_style_context().add_class("pill")
@@ -999,6 +1070,49 @@ class UsageDock(Gtk.Window):
         self.settings.autostart = button.get_active()
         set_autostart(self.settings.autostart)
         self._schedule_save()
+
+    def _apply_budget_text(self, text: str, ident: str) -> None:
+        raw = text.strip().lstrip("$￥").strip()
+        budgets = dict(self.settings.budgets or {})
+        if not raw:
+            changed = ident in budgets
+            budgets.pop(ident, None)
+        else:
+            try:
+                val = float(raw)
+            except ValueError:
+                return
+            if val <= 0 or val != val:
+                return
+            changed = budgets.get(ident) != val
+            budgets[ident] = val
+        if not changed:
+            return
+        self.settings.budgets = budgets
+        self._schedule_save()
+        self._fill_cards()
+
+    def _on_budget_changed(self, entry: Gtk.Entry, ident: str) -> None:
+        old = self._budget_timers.pop(ident, 0)
+        if old:
+            GLib.source_remove(old)
+
+        def commit() -> bool:
+            self._budget_timers.pop(ident, None)
+            self._apply_budget_text(entry.get_text(), ident)
+            return False
+
+        self._budget_timers[ident] = GLib.timeout_add(300, commit)
+
+    def _on_budget_commit(self, entry: Gtk.Entry, ident: str) -> None:
+        old = self._budget_timers.pop(ident, 0)
+        if old:
+            GLib.source_remove(old)
+        self._apply_budget_text(entry.get_text(), ident)
+
+    def _on_budget_focus_out(self, entry: Gtk.Entry, _event, ident: str) -> bool:
+        self._on_budget_commit(entry, ident)
+        return False
 
     def _toggle_provider(self, _button, ident: str) -> None:
         hidden = list(self.settings.hidden or [])
@@ -1086,7 +1200,8 @@ class UsageDock(Gtk.Window):
             for snap in self._snaps
             if snap.id not in hidden and (not self.settings.hide_empty or has_usage(snap))
         ]
-        return apply_order(visible, self.settings.order)
+        budgeted = apply_budgets(visible, self.settings.budgets)
+        return apply_order(budgeted, self.settings.order)
 
     def _title_text(self) -> str:
         if self._settings_open:
@@ -1398,6 +1513,9 @@ class UsageDock(Gtk.Window):
         if self._auto_scroll_id:
             GLib.source_remove(self._auto_scroll_id)
             self._auto_scroll_id = 0
+        for timer_id in self._budget_timers.values():
+            GLib.source_remove(timer_id)
+        self._budget_timers.clear()
         card: ToolCard = state["card"]
         card.set_dragged(False)
         if commit and state["active"] and self._cards is not None:
