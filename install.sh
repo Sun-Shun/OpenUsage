@@ -40,6 +40,27 @@ exec python3 "$ROOT/main.py" "\$@"
 EOF
 chmod +x "$HOME/.local/bin/usage-dock"
 
+if command -v systemctl >/dev/null 2>&1 && systemctl --user status >/dev/null 2>&1; then
+  mkdir -p "$HOME/.config/systemd/user"
+  cat > "$HOME/.config/systemd/user/usage-dock.service" <<EOF
+[Unit]
+Description=OpenUsage Desktop AI Usage Dock
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=$(command -v python3) $ROOT/main.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+  systemctl --user daemon-reload
+  systemctl --user enable --now usage-dock.service
+  echo "  Background service: enabled & running (systemctl --user status usage-dock)"
+fi
+
 echo "Installed!"
 echo "  Run CLI dump:  usage-dock --dump"
 echo "  Launch dock:   usage-dock"

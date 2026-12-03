@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import math
+import shutil
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -165,6 +168,24 @@ def install_launcher() -> None:
     dest.write_text(desktop_entry(), encoding="utf-8")
 
 
+def systemd_service_unit() -> str:
+    script = _app_dir() / "main.py"
+    return (
+        "[Unit]\n"
+        "Description=OpenUsage Desktop AI Usage Dock\n"
+        "After=graphical-session.target\n"
+        "\n"
+        "[Service]\n"
+        "Type=simple\n"
+        f"ExecStart={sys.executable} {script}\n"
+        "Restart=on-failure\n"
+        "RestartSec=3\n"
+        "\n"
+        "[Install]\n"
+        "WantedBy=graphical-session.target\n"
+    )
+
+
 def set_autostart(enabled: bool) -> None:
     dest = Path.home() / ".config" / "autostart" / "usage-dock.desktop"
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -172,6 +193,20 @@ def set_autostart(enabled: bool) -> None:
         dest.write_text(desktop_entry(), encoding="utf-8")
     elif dest.exists():
         dest.unlink()
+
+    if not shutil.which("systemctl"):
+        return
+    unit_path = Path.home() / ".config" / "systemd" / "user" / "usage-dock.service"
+    try:
+        if enabled:
+            unit_path.parent.mkdir(parents=True, exist_ok=True)
+            unit_path.write_text(systemd_service_unit(), encoding="utf-8")
+            subprocess.run(["systemctl", "--user", "daemon-reload"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["systemctl", "--user", "enable", "usage-dock.service"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            subprocess.run(["systemctl", "--user", "disable", "usage-dock.service"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
 
 
 def _rounded(cr, x, y, width, height, radius) -> None:
