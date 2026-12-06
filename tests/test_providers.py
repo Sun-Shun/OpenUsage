@@ -2,15 +2,20 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from usage_dock.local_spend import format_spend, spend_windows
 from usage_dock.providers.aider import AiderProvider
+from usage_dock.providers.antigravity import _cli_usage
 from usage_dock.providers.claude import summarize_transcript
 from usage_dock.providers.cline import ClineProvider
 from usage_dock.providers.codex import CodexProvider, latest_rate_limits, snapshot_from_file
 from usage_dock.providers.continue_dev import ContinueProvider
-from usage_dock.providers.feeds import snapshot_from_feed
+from usage_dock.providers.cursor import _read_state
+from usage_dock.providers.feeds import FeedProvider, import_feed, snapshot_from_feed
+from usage_dock.providers.opencode import read_totals
 from usage_dock.quota import parse_agy_summary, parse_cursor_period, parse_zhipu_quota
+from usage_dock.registry import _builtin_providers, _user_providers
 
 
 class CodexParseTest(unittest.TestCase):
@@ -146,9 +151,23 @@ class QuotaParseTest(unittest.TestCase):
         )
         self.assertEqual(
             [(item.label, round(item.used_percent)) for item in windows],
-            [("Gemini 5h", 17), ("Gemini wk", 61), ("3p 5h", 0), ("3p wk", 0)],
+            [("Gemini 5h", 17), ("Gemini wk", 61), ("Claude/GPT 5h", 0), ("Claude/GPT wk", 0)],
         )
         self.assertIsNotNone(windows[0].resets_at)
+
+    def test_agy_cli_reads_structured_quota_and_ignores_unset_reset(self):
+        buckets = [
+            {"id": "gemini-weekly", "remaining_fraction": 0.75, "reset_time": "2026-12-13T02:05:25Z"},
+            {"id": "3p-5h", "remaining_fraction": 1, "reset_time": "1970-01-01T00:00:00Z"},
+        ]
+        output = {"command": {"name": "usage", "data": {"groups": [{"buckets": buckets}]}}}
+        with patch("usage_dock.providers.antigravity.subprocess.run") as run:
+            run.return_value.stdout = json.dumps(output)
+            windows = _cli_usage("/test/agy")
+            self.assertEqual(run.call_args.args[0], ["/test/agy", "usage", "--json"])
+        self.assertEqual([(w.label, w.used_percent) for w in windows], [("Gemini wk", 25), ("Claude/GPT 5h", 0)])
+        self.assertGreater(windows[0].resets_at, 0)
+        self.assertIsNone(windows[1].resets_at)
 
 
 class SpendTest(unittest.TestCase):
@@ -182,6 +201,23 @@ class SpendTest(unittest.TestCase):
 
 
 class FeedTest(unittest.TestCase):
+    def test_import_installs_a_feed_for_refresh_and_rejects_duplicate_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "custom.JSON"
+            source.write_text('{"id":"custom","name":"Custom","note":"3 sessions"}', encoding="utf-8-sig")
+            config = root / "config"
+            with patch("usage_dock.providers.feeds.config_dir", return_value=config):
+                with self.assertRaisesRegex(ValueError, "已存在"):
+                    import_feed(source, {"custom"})
+                self.assertFalse((config / "feeds").exists())
+                imported = import_feed(source, set())
+                self.assertEqual(FeedProvider(config / "feeds").collect(), [imported])
+                source.write_text('{"id":"custom","note":"replace me"}', encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "已存在"):
+                    import_feed(source, set())
+                self.assertEqual(FeedProvider(config / "feeds").collect(), [imported])
+
     def test_feed_becomes_a_module(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "grok.json"
@@ -204,24 +240,77 @@ class FeedTest(unittest.TestCase):
 
 
 class NewProvidersTest(unittest.TestCase):
+    def test_task_extensions_are_discovered_by_the_registry(self):
+        provider_ids = {provider.id for provider in _builtin_providers()}
+        self.assertLessEqual({"cline", "roocode", "kilocode"}, provider_ids)
+
+    def test_bad_user_provider_does_not_block_other_providers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            plugins = root / "providers"
+            plugins.mkdir()
+            (plugins / "broken.py").write_text("invalid syntax here!", encoding="utf-8")
+            (plugins / "working.py").write_text(
+                "from usage_dock.providers.base import UsageProvider\nPROVIDER = UsageProvider()\n", encoding="utf-8",
+            )
+            with patch("usage_dock.registry.config_dir", return_value=root), self.assertLogs("usage_dock.registry"):
+                self.assertEqual(len(_user_providers()), 1)
+
+    def test_opencode_current_session_columns(self):
+        import sqlite3
+        from contextlib import closing
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "opencode.db"
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("CREATE TABLE session (tokens_input INT, tokens_output INT, tokens_reasoning INT, cost REAL)")
+                db.execute("INSERT INTO session VALUES (500, 30, 10, .05)")
+            self.assertEqual(read_totals(path), (1, 540, .05))
+
     def test_cline_reads_task_history(self):
         import time
 
         now_ms = int(time.time() * 1000)
+        cases = (
+            ("linux", ".config/Code/User", "saoudrizwan.claude-dev"),
+            ("darwin", "Library/Application Support/Code/User", "saoudrizwan.claude-dev"),
+            ("darwin", "Library/Application Support/Code/User/profiles/sample", "hybridtalentcomputing.cline-chinese"),
+        )
+        for platform, user_dir, extension in cases:
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                state_dir = home / user_dir / "globalStorage" / extension / "state"
+                state_dir.mkdir(parents=True)
+                (state_dir / "taskHistory.json").write_text(
+                    json.dumps([{"ts": now_ms - 60_000, "totalCost": 1.25, "tokensIn": 1000, "tokensOut": 500}]),
+                    encoding="utf-8",
+                )
+                with patch("usage_dock.providers._app_data.sys.platform", platform):
+                    provider = ClineProvider(home=home)
+                    self.assertTrue(provider.detect())
+                    snap = provider.read()
+                self.assertEqual(snap.id, "cline")
+                self.assertEqual([w.label for w in snap.windows], ["5h", "7d"])
+                self.assertIn("$1.25", snap.windows[0].detail)
+
+    def test_cursor_uses_macos_database_even_when_linux_path_exists(self):
+        import sqlite3
+        from contextlib import closing
+
+        key = "cursorAuth/stripeMembershipType"
         with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp)
-            state_dir = home / ".config" / "Code" / "User" / "globalStorage" / "saoudrizwan.claude-dev" / "state"
-            state_dir.mkdir(parents=True)
-            (state_dir / "taskHistory.json").write_text(
-                json.dumps([{"ts": now_ms - 60_000, "totalCost": 1.25, "tokensIn": 1000, "tokensOut": 500}]),
-                encoding="utf-8",
-            )
-            provider = ClineProvider(home=home)
-            self.assertTrue(provider.detect())
-            snap = provider.read()
-        self.assertEqual(snap.id, "cline")
-        self.assertEqual([w.label for w in snap.windows], ["5h", "7d"])
-        self.assertIn("$1.25", snap.windows[0].detail)
+            home = Path(tmp) / "home with # and ?"
+            for data_dir, plan in ((".config", "legacy"), ("Library/Application Support", "pro")):
+                storage = home / data_dir / "Cursor" / "User" / "globalStorage"
+                storage.mkdir(parents=True)
+                with closing(sqlite3.connect(storage / "state.vscdb")) as con, con:
+                    con.execute("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value TEXT)")
+                    con.execute("INSERT INTO ItemTable VALUES (?, ?)", (key, plan))
+            with patch.object(Path, "home", return_value=home):
+                with patch("usage_dock.providers._app_data.sys.platform", "darwin"):
+                    self.assertEqual(_read_state(key), "pro")
+                with patch("usage_dock.providers._app_data.sys.platform", "linux"):
+                    self.assertEqual(_read_state(key), "legacy")
 
     def test_aider_and_continue_read_local_records(self):
         with tempfile.TemporaryDirectory() as tmp:

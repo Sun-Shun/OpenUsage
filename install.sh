@@ -3,6 +3,31 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  # The Homebrew bindings only work with the Python versions they were built for.
+  candidates=()
+  if command -v brew >/dev/null 2>&1; then
+    prefix="$(brew --prefix)"
+    for bindings in "$prefix"/opt/pygobject3/lib/python*/site-packages/gi; do
+      [[ -d "$bindings" ]] || continue
+      version="${bindings%/site-packages/gi}"
+      version="${version##*/python}"
+      candidates+=("$prefix/opt/python@$version/bin/python$version")
+    done
+  fi
+  candidates+=("$(command -v python3 || true)")
+  for python in "${candidates[@]}"; do
+    [[ -x "$python" ]] || continue
+    if "$python" -c 'import sys, gi; assert sys.version_info >= (3, 10); gi.require_foreign("cairo"); gi.require_version("Gtk", "3.0"); from gi.repository import Gtk' 2>/dev/null; then
+      cd "$ROOT"
+      exec "$python" -m usage_dock.macos
+    fi
+  done
+  echo 'Install GTK3 and PyGObject with Homebrew, then rerun ./install.sh:' >&2
+  echo '  brew install gtk+3 pygobject3' >&2
+  exit 1
+fi
+
 if ! command -v python3 >/dev/null 2>&1; then
   echo "Error: python3 is required." >&2
   exit 1

@@ -12,6 +12,7 @@ from ..keyring import read_secret_json
 from ..model import ProviderSnapshot
 from ..net import request_json
 from ..quota import parse_cursor_period
+from ._app_data import app_data_dirs
 from .base import UsageProvider
 
 _USAGE_URL = "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage"
@@ -27,24 +28,7 @@ def _read_access_token() -> str:
         token = secret.get("accessToken")
         if isinstance(token, str) and token.strip():
             return token.strip()
-    db = Path.home() / ".config" / "Cursor" / "User" / "globalStorage" / "state.vscdb"
-    if not db.exists():
-        return ""
-    con = None
-    try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-        row = con.execute(
-            "SELECT value FROM ItemTable WHERE key = 'cursorAuth/accessToken'"
-        ).fetchone()
-    except sqlite3.Error:
-        return ""
-    finally:
-        if con is not None:
-            con.close()
-    if not row or not row[0]:
-        return ""
-    value = row[0].decode("utf-8", "replace") if isinstance(row[0], bytes) else str(row[0])
-    return value.strip().strip('"')
+    return _read_state("cursorAuth/accessToken")
 
 
 def _access_token(force: bool = False) -> str:
@@ -60,26 +44,24 @@ def _access_token(force: bool = False) -> str:
     return token
 
 
-def _plan_name() -> str | None:
-    db = Path.home() / ".config" / "Cursor" / "User" / "globalStorage" / "state.vscdb"
-    if not db.exists():
-        return None
+def _read_state(key: str) -> str:
+    paths = (root / "User" / "globalStorage" / "state.vscdb" for root in app_data_dirs("Cursor"))
+    db = next((path for path in paths if path.is_file()), None)
+    if db is None:
+        return ""
     con = None
     try:
-        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-        row = con.execute(
-            "SELECT value FROM ItemTable WHERE key = 'cursorAuth/stripeMembershipType'"
-        ).fetchone()
+        con = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)
+        row = con.execute("SELECT value FROM ItemTable WHERE key = ?", (key,)).fetchone()
     except sqlite3.Error:
-        return None
+        return ""
     finally:
         if con is not None:
             con.close()
     if not row or not row[0]:
-        return None
+        return ""
     value = row[0].decode("utf-8", "replace") if isinstance(row[0], bytes) else str(row[0])
-    text = value.strip().strip('"')
-    return text.capitalize() if text else None
+    return value.strip().strip('"')
 
 
 class CursorProvider(UsageProvider):
@@ -96,7 +78,7 @@ class CursorProvider(UsageProvider):
             now = time.time()
             if _cache and _cache[0] == generation() and now - _cache[1] < ttl():
                 return _cache[2]
-            plan = _plan_name()
+            plan = _read_state("cursorAuth/stripeMembershipType").capitalize() or None
             token = _access_token()
             if not token:
                 snap = ProviderSnapshot(

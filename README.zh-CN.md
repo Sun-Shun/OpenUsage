@@ -2,15 +2,15 @@
 
 [English](README.md) | 简体中文
 
-挂在 Linux 桌面上的轻量级本地 AI 工具用量条，界面与交互对齐 [Orca](https://github.com/stablyai/orca) 的 usage 设计。
+挂在 Linux 和 macOS 桌面上的轻量级本地 AI 工具用量条，界面与交互对齐 [Orca](https://github.com/stablyai/orca) 的 usage 设计。
 
-![OpenUsage 界面预览](assets/preview.png)
+![OpenUsage 的 macOS 界面](assets/preview-macos.png)
 
 ## 特性
 
-- **统一进度条与配色**：数字可选 **已用** 或 **剩余**，条长随选项联动；颜色始终按消耗计算（`<80%` 绿色、`80%–89%` 黄色、`>=90%` 红色）。
+- **统一进度条与配色**。在设置里选择「已用」或「剩余」，数字和条长会一起切换。颜色按消耗计算（`<80%` 绿色、`80%–89%` 黄色、`>=90%` 红色）。
 - **紧凑 / 详细切换**：紧凑模式只显示每个工具最紧的一档窗口；点击标题「用量」或在设置里切到详细模式，即可展开全部窗口（含重置倒计时、Cursor 团队共享额度 `0.43 / 1,750$` 等）。
-- **自动识别本地工具**：内置扫描 `usage_dock/providers/*.py` 与 `~/.config/usage-dock/providers/*.py`，检测到本机已安装的工具后自动接入；支持自动隐藏无用量工具，也可在设置页一键开关显隐。
+- **自动识别本地工具**。刷新时扫描内置和 `~/.config/usage-dock/providers/` 中的工具。暂无用量的工具默认隐藏，可在设置中管理各工具的显示状态。
 - **自定义 7 天预算进度条**：对于按量计费、没有固定套餐配额的工具（如 Claude、Gemini、Cline、Aider 等），可在设置页直接填写美元预算（`预算$`），自动按「已花费用 / 预算」显示进度条。
 - **流畅拖拽与缩放**：
   - 拖动标题栏可移动窗口位置。
@@ -20,9 +20,9 @@
 
 ---
 
-## 快速安装与运行（Linux 桌面）
+## 快速安装与运行
 
-### 1. 环境依赖
+### Linux
 需要 Python 3.10+ 与 GTK3（`PyGObject`）：
 
 ```bash
@@ -35,8 +35,6 @@ sudo dnf install python3-gobject gtk3 python3-secretstorage
 # Arch Linux
 sudo pacman -S python-gobject gtk3 python-secretstorage
 ```
-
-### 2. 下载与运行
 
 ```bash
 git clone https://github.com/Sun-Shun/OpenUsage.git
@@ -52,6 +50,24 @@ python3 main.py
 python3 main.py --dump
 ```
 
+### macOS
+
+从 [GitHub Releases](https://github.com/Sun-Shun/OpenUsage/releases) 下载名称以 `macOS-arm64.dmg` 结尾的文件，在 Finder 中打开后，将 **OpenUsage** 拖入「应用程序」。预览版支持 macOS 15 或更新版本的 Apple 芯片 Mac，已内置 Python 和 GTK。预览版采用临时签名，尚未通过 Apple 公证。如果 macOS 拦截首次启动，可查看 [Apple 的打开方式](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
+
+#### 从源码运行
+
+```bash
+brew install gtk+3 pygobject3
+git clone https://github.com/Sun-Shun/OpenUsage.git
+cd OpenUsage
+./install.sh
+open ~/Applications/OpenUsage.app
+```
+
+挂件默认浮在主屏幕底部。也可从 Finder 的 `~/Applications` 打开，点击右上角 `×` 退出，或在设置中勾选「登录后自动打开」。终端用量摘要可用 `~/.local/bin/usage-dock --dump` 查看。启动器使用匹配的 Homebrew Python，并从当前代码目录运行。移动代码目录或更换 Python 版本后，重新运行 `./install.sh`。
+
+Cursor、VS Code 扩展、Windsurf 和 Kiro 也会检测 `~/Library/Application Support` 下的本地数据。Antigravity 使用已安装的 CLI 和当前登录状态，通过 `agy usage --json` 读取账户配额。其他工具根据可用的数据源显示会话数、token 或费用。
+
 ---
 
 ## 已内置支持的 AI 工具
@@ -60,12 +76,12 @@ python3 main.py --dump
 | --- | --- | --- |
 | **Cursor** | 本机 Cursor 登录态 / `state.vscdb` | 本周期 API / Auto / 总用量百分比、重置倒计时、团队共享额度 (`0.43 / 1,750$`) |
 | **Codex** | `~/.codex/sessions/**/rollout-*.jsonl` | 最新会话的 5h / wk 配额百分比与重置倒计时 |
-| **Antigravity** | `~/.gemini/antigravity-cli` / `~/.config/antigravity` | 账户额度：Gemini 5h / 每周、`3p`（第三方 Claude/GPT）5h / 每周 |
+| **Antigravity** | `agy usage --json` / 本地代理记录 | Gemini 和 Claude/GPT 的 5 小时与每周账户配额，或本地代理用量 |
 | **Claude Code** | `~/.claude`、cc-switch 代理记录 / 智谱套餐 | 智谱套餐 5h/wk 配额、本地代理 5h/7d 费用与 token、或会话本地计数 |
 | **Gemini CLI** | `~/.gemini` | 本地代理记录的 5h / 7d 费用与 token |
 | **OpenCode** | `~/.local/share/opencode/opencode.db` / `~/.opencode` | 会话总数、token 与费用（或代理日志计数） |
-| **GitHub Copilot** | `~/.copilot` / `copilot` 命令 | 自动检测安装状态（无用量时可自动隐藏） |
-| **Cline** | VS Code / Cursor 等 `saoudrizwan.claude-dev` / `~/.cline` | 从 `taskHistory.json` 汇总 5h / 7d 费用与 token |
+| **GitHub Copilot** | Copilot CLI 会话记录 / Copilot Chat 本地记录 | 本地会话数 |
+| **Cline** | VS Code / Cursor 等的 Cline 和 Cline 中文扩展 / `~/.cline` | 从 `taskHistory.json` 汇总 5h / 7d 费用与 token |
 | **Roo Code** | VS Code / Cursor 等 `rooveterinaryinc.roo-cline` | 从 `taskHistory.json` 汇总 5h / 7d 费用与 token |
 | **Kilo Code** | VS Code / Cursor 等 `kilocode.kilo-code` | 从 `taskHistory.json` 汇总 5h / 7d 费用与 token |
 | **Windsurf** | `~/.codeium/windsurf` / `~/.config/Windsurf` | Cascade 本地会话计数 |
@@ -78,8 +94,8 @@ python3 main.py --dump
 
 ## 自定义扩展工具
 
-### 方式一：放一个 JSON Feed（无需写代码）
-把 JSON 文件放到 `~/.config/usage-dock/feeds/`，下一次刷新自动出现（样例见 [examples/grok.json](examples/grok.json)）：
+### 方式一：导入 JSON Feed
+在设置中点击「导入工具 JSON」，或把 `.json` 文件放到 `~/.config/usage-dock/feeds/`。刷新时会读取该文件中的用量。要更新数据，可持续写入已导入的文件（样例见 [examples/grok.json](examples/grok.json)）。
 
 ```json
 {
@@ -103,6 +119,16 @@ python3 main.py --dump
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+如需重新构建 macOS 安装包，请使用安装了 GTK3 和 `pygobject3` 的 Homebrew Python，并建立可访问 Homebrew Python 包的虚拟环境。
+
+```bash
+python3 -m venv --system-site-packages .venv-release
+.venv-release/bin/python -m pip install 'pyinstaller>=6.12,<7' certifi
+OPENUSAGE_BUILD_PYTHON=.venv-release/bin/python ./packaging/macos/build.sh
+```
+
+应用、安装包和 SHA-256 校验文件输出到 `dist/macos/`。
 
 ## 开源协议
 

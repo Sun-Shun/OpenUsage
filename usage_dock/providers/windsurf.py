@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 from ..model import ProviderSnapshot
+from ._app_data import app_data_dirs
 from .base import UsageProvider
 
 
@@ -20,7 +21,7 @@ class WindsurfProvider(UsageProvider):
     def detect(self) -> bool:
         return (
             (self.home / ".codeium" / "windsurf").exists()
-            or (self.home / ".config" / "Windsurf").exists()
+            or any(path.is_dir() for path in app_data_dirs("Windsurf", self.home))
             or bool(shutil.which("windsurf"))
         )
 

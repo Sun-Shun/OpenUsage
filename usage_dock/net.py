@@ -3,8 +3,30 @@
 from __future__ import annotations
 
 import json
+import os
+import ssl
+import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
+
+
+def _https_context() -> ssl.SSLContext | None:
+    if sys.platform != "darwin":
+        return None
+    paths = ssl.get_default_verify_paths()
+    if paths.cafile or paths.openssl_cafile_env in os.environ:
+        return None
+    # Some Homebrew installations have the CA keg but lack OpenSSL's cert.pem link.
+    openssl_dir = Path(paths.openssl_cafile).parent
+    if openssl_dir.parent.name != "etc":
+        return None
+    bundle = openssl_dir.parent.parent / "opt" / "ca-certificates" / "share" / "ca-certificates" / "cacert.pem"
+    if not bundle.is_file():
+        return None
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=str(bundle))
+    return context
 
 
 def request_json(
@@ -18,7 +40,7 @@ def request_json(
     data = None if body is None else json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with urllib.request.urlopen(req, timeout=timeout, context=_https_context()) as resp:
             raw = resp.read()
             status = resp.status
     except urllib.error.HTTPError as exc:

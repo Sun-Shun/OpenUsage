@@ -16,15 +16,29 @@ A feed file looks like::
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 
 from ..model import ProviderSnapshot, UsageWindow
+from ..present import has_usage
 from ..settings import config_dir
 from .base import UsageProvider
 
 
 def snapshot_from_feed(path: Path) -> ProviderSnapshot:
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    return _parse_feed(path.read_text(encoding="utf-8"), path)
+
+
+def _text_field(data: dict, key: str) -> str | None:
+    value = data.get(key)
+    if value is not None and not isinstance(value, str):
+        raise ValueError(f"{key} 必须是文本")
+    return value
+
+
+def _parse_feed(text: str, path: Path) -> ProviderSnapshot:
+    raw = json.loads(text)
     if not isinstance(raw, dict):
         raise ValueError("feed 必须是对象")
     ident = str(raw.get("id") or path.stem)
@@ -40,18 +54,38 @@ def snapshot_from_feed(path: Path) -> ProviderSnapshot:
                 label=str(item.get("label") or "usage"),
                 used_percent=float(used) if used is not None else None,
                 resets_at=float(resets) if resets is not None else None,
-                detail=item.get("detail"),
+                detail=_text_field(item, "detail"),
             )
         )
     return ProviderSnapshot(
         id=ident,
         name=str(raw.get("name") or ident),
         mark=str(raw.get("mark") or ident[:1].upper()),
-        plan=raw.get("plan"),
+        plan=_text_field(raw, "plan"),
         windows=windows,
-        note=raw.get("note"),
+        note=_text_field(raw, "note"),
         source=f"feed {path.name}",
     )
+
+
+def import_feed(source: Path, provider_ids: set[str]) -> ProviderSnapshot:
+    directory = config_dir() / "feeds"
+    dest = directory / source.with_suffix(".json").name
+    text = source.read_text(encoding="utf-8-sig")
+    snap = _parse_feed(text, dest)
+    if not has_usage(snap):
+        raise ValueError("文件需要包含用量、明细或备注。")
+    if snap.id in provider_ids or any(existing.id == snap.id for existing in FeedProvider(directory).collect()):
+        raise ValueError(f"工具 ID「{snap.id}」已存在。")
+    directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory) as pending:
+        pending.write(text)
+        pending.flush()
+        try:
+            os.link(pending.name, dest)
+        except FileExistsError as exc:
+            raise ValueError(f"文件「{dest.name}」已存在。") from exc
+    return snap
 
 
 class FeedProvider(UsageProvider):

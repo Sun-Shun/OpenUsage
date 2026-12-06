@@ -1,8 +1,7 @@
 from ._vscode_tasks import TaskExtensionProvider
-from .base import UsageProvider
 
 
-class KiloCodeProvider(TaskExtensionProvider, UsageProvider):
+class KiloCodeProvider(TaskExtensionProvider):
     id = "kilocode"
     name = "Kilo Code"
     mark = "K"

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -15,9 +18,10 @@ from pathlib import Path
 from ..cache import generation, ttl
 from ..keyring import read_secret_json
 from ..local_spend import spend_windows
-from ..model import ProviderSnapshot
+from ..model import ProviderSnapshot, UsageWindow
 from ..net import request_json
 from ..quota import parse_agy_summary
+from ._app_data import app_data_dirs, mac_app_installed
 from .base import UsageProvider
 
 _API = "https://daily-cloudcode-pa.googleapis.com/v1internal"
@@ -32,6 +36,28 @@ _account_meta: tuple[str, str | None, str | None, float] | None = None
 _version: str | None = None
 _lock = threading.Lock()
 _META_TTL = 600.0
+
+
+def _agy_executable() -> str | None:
+    executable = shutil.which("agy")
+    if executable:
+        return executable
+    return shutil.which(str(Path.home() / ".local" / "bin" / "agy"))
+
+
+def _cli_usage(executable: str) -> list[UsageWindow]:
+    try:
+        result = subprocess.run(
+            [executable, "usage", "--json"], check=True, stdin=subprocess.DEVNULL,
+            text=True, encoding="utf-8", capture_output=True, timeout=10,
+            env={**os.environ, "AGY_CLI_DISABLE_AUTO_UPDATE": "1"},
+        )
+        payload = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return []
+    command = payload.get("command") if isinstance(payload, dict) else None
+    data = command.get("data") if isinstance(command, dict) and command.get("name") == "usage" else None
+    return parse_agy_summary(data) if isinstance(data, dict) else []
 
 
 def _agy_version() -> str:
@@ -149,9 +175,14 @@ class AntigravityProvider(UsageProvider):
     mark = "A"
 
     def detect(self) -> bool:
-        return (Path.home() / ".gemini" / "antigravity-cli").exists() or (
-            Path.home() / ".config" / "antigravity"
-        ).exists()
+        home = Path.home()
+        return bool(
+            _agy_executable()
+            or (home / ".gemini" / "antigravity-cli").is_dir()
+            or (home / ".gemini" / "antigravity").is_dir()
+            or any(path.is_dir() for path in app_data_dirs("antigravity", home))
+            or mac_app_installed("Antigravity", "Antigravity IDE", "Google Antigravity")
+        )
 
     def read(self) -> ProviderSnapshot:
         global _cache
@@ -159,7 +190,18 @@ class AntigravityProvider(UsageProvider):
             now = time.time()
             if _cache and _cache[0] == generation() and now - _cache[1] < ttl():
                 return _cache[2]
-            snap = self._fetch()
+            executable = _agy_executable()
+            windows = _cli_usage(executable) if executable else []
+            if windows:
+                snap = ProviderSnapshot(
+                    id=self.id, name=self.name, mark=self.mark, windows=windows,
+                    source="Antigravity CLI · agy usage",
+                )
+            elif sys.platform == "linux":
+                snap = self._fetch()
+            else:
+                reason = "CLI 暂未返回配额，可在 agy 中查看登录状态" if executable else "需要 Antigravity CLI（agy）读取账户配额"
+                snap = self._fallback(reason)
             _cache = (generation(), time.time(), snap)
             return snap
 

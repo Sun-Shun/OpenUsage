@@ -7,6 +7,8 @@ The dock reads that file and does not open ``auth.json``.
 from __future__ import annotations
 
 import json
+import os
+import shutil
 from pathlib import Path
 
 from ..model import ProviderSnapshot
@@ -116,10 +118,10 @@ class CodexProvider(UsageProvider):
     mark = "⚙"
 
     def __init__(self, home: Path | None = None) -> None:
-        self.home = home or (Path.home() / ".codex")
+        self.home = home or Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
 
     def detect(self) -> bool:
-        return self.home.exists()
+        return self.home.is_dir() or bool(shutil.which("codex"))
 
     def read(self) -> ProviderSnapshot:
         candidates = recent_rollouts(self.home / "sessions") or recent_rollouts(

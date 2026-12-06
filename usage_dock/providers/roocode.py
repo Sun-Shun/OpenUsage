@@ -1,8 +1,7 @@
 from ._vscode_tasks import TaskExtensionProvider
-from .base import UsageProvider
 
 
-class RooCodeProvider(TaskExtensionProvider, UsageProvider):
+class RooCodeProvider(TaskExtensionProvider):
     id = "roocode"
     name = "Roo Code"
     mark = "R"

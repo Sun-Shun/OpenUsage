@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import importlib
 import importlib.util
+import logging
 import pkgutil
 import sys
 from typing import Callable
@@ -19,8 +20,17 @@ def _load_user_module(path, module_name: str):
     if spec is None or spec.loader is None:
         return None
     module = importlib.util.module_from_spec(spec)
+    previous = sys.modules.get(module_name)
     sys.modules[module_name] = module
-    spec.loader.exec_module(module)
+    try:
+        spec.loader.exec_module(module)
+    except Exception as exc:
+        if previous is None:
+            sys.modules.pop(module_name, None)
+        else:
+            sys.modules[module_name] = previous
+        logging.getLogger(__name__).warning("无法加载用量模块 %s（%s）", path.name, type(exc).__name__)
+        return None
     return module
 
 

@@ -1,7 +1,10 @@
+import os
+import shutil
 from pathlib import Path
 
 from ..local_spend import spend_windows
 from ..model import ProviderSnapshot
+from ._app_data import mac_app_installed
 from .base import UsageProvider
 
 
@@ -11,7 +14,10 @@ class GeminiProvider(UsageProvider):
     mark = "✦"
 
     def detect(self) -> bool:
-        return (Path.home() / ".gemini").exists()
+        if mac_app_installed("Gemini") or shutil.which("gemini"):
+            return True
+        cli_home = Path(os.environ.get("GEMINI_CLI_HOME") or Path.home()).expanduser() / ".gemini"
+        return any((cli_home / item).exists() for item in ("tmp", "settings.json", "oauth_creds.json"))
 
     def read(self) -> ProviderSnapshot:
         windows = spend_windows("gemini")
@@ -27,7 +33,7 @@ class GeminiProvider(UsageProvider):
             id=self.id,
             name=self.name,
             mark=self.mark,
-            source="已安装，近 7 天没有用量记录",
+            source="已安装，暂无可读取的 Gemini 用量记录",
         )
 
 

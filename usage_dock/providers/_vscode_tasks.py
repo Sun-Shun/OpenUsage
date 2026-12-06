@@ -8,21 +8,15 @@ from pathlib import Path
 
 from ..local_spend import format_spend
 from ..model import ProviderSnapshot, UsageWindow
+from ._app_data import editor_user_dirs
+from .base import UsageProvider
 
 _WEEK = 7 * 24 * 60 * 60
 _FIVE_HOURS = 5 * 60 * 60
 
-_EDITORS = ("Code", "Cursor", "VSCodium", "Windsurf", "Code - Insiders")
-
-
 def extension_dirs(extension_id: str, home: Path | None = None) -> list[Path]:
-    root = home or Path.home()
-    found: list[Path] = []
-    for editor in _EDITORS:
-        candidate = root / ".config" / editor / "User" / "globalStorage" / extension_id
-        if candidate.exists():
-            found.append(candidate)
-    return found
+    paths = (user / "globalStorage" / extension_id for user in editor_user_dirs(home))
+    return [path for path in paths if path.is_dir()]
 
 
 def summarize_task_history(
@@ -84,20 +78,25 @@ def summarize_task_history(
     return len(rows), windows
 
 
-class TaskExtensionProvider:
+class TaskExtensionProvider(UsageProvider):
     """Base helper for Cline / Roo Code / Kilo Code."""
 
     id: str = ""
     name: str = ""
     mark: str = ""
     extension_id: str = ""
+    alternate_extension_ids: tuple[str, ...] = ()
     extra_homes: tuple[str, ...] = ()
 
     def __init__(self, home: Path | None = None) -> None:
         self.home = home
 
     def _roots(self) -> list[Path]:
-        roots = extension_dirs(self.extension_id, self.home)
+        roots = [
+            path
+            for extension in (self.extension_id, *self.alternate_extension_ids)
+            for path in extension_dirs(extension, self.home)
+        ]
         base = self.home or Path.home()
         for rel in self.extra_homes:
             cand = base / rel

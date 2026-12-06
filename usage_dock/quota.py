@@ -10,8 +10,8 @@ _AGY_BUCKETS = (
     ("gemini-5h", "gemini-5h", "Gemini 5h"),
     ("gemini-weekly", "gemini-wk", "Gemini wk"),
     ("gemini-argon-wtu-weekly", "argon-wk", "Argon wk"),
-    ("3p-5h", "3p-5h", "3p 5h"),
-    ("3p-weekly", "3p-wk", "3p wk"),
+    ("3p-5h", "3p-5h", "Claude/GPT 5h"),
+    ("3p-weekly", "3p-wk", "Claude/GPT wk"),
 )
 
 
@@ -121,14 +121,16 @@ def parse_agy_summary(payload: dict) -> list[UsageWindow]:
         if not isinstance(group, dict):
             continue
         for bucket in group.get("buckets") or []:
-            if isinstance(bucket, dict) and bucket.get("bucketId"):
-                found[str(bucket["bucketId"])] = bucket
+            if isinstance(bucket, dict):
+                bucket_id = bucket.get("id") or bucket.get("bucketId")
+                if isinstance(bucket_id, str):
+                    found[bucket_id] = bucket
     windows: list[UsageWindow] = []
     for bucket_id, key, label in _AGY_BUCKETS:
         bucket = found.get(bucket_id)
         if not bucket:
             continue
-        remaining = _number(bucket.get("remainingFraction"))
+        remaining = _number(bucket.get("remaining_fraction", bucket.get("remainingFraction")))
         if remaining is None:
             continue
         used = max(0.0, min(100.0, (1.0 - remaining) * 100.0))
@@ -137,7 +139,7 @@ def parse_agy_summary(payload: dict) -> list[UsageWindow]:
                 key=key,
                 label=label,
                 used_percent=used,
-                resets_at=_iso_to_unix(bucket.get("resetTime")),
+                resets_at=(_iso_to_unix(bucket.get("reset_time", bucket.get("resetTime"))) or None),
             )
         )
     return windows

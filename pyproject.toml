@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "usage-dock"
-version = "0.2.0"
+version = "0.3.0"
 description = "Always-on-top desktop usage dock for local AI coding tools, aligned with Orca's usage presentation."
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
 dependencies = [
-    "PyGObject>=3.40",
-    "secretstorage>=3.3",
+    "PyGObject>=3.40; sys_platform != 'darwin'",
+    "secretstorage>=3.3; sys_platform == 'linux'",
 ]
 
 [project.scripts]

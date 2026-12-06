@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import sqlite3
 from pathlib import Path
 
-from ..local_spend import spend_windows
+from ..local_spend import format_spend, spend_windows
 from ..model import ProviderSnapshot
 from .base import UsageProvider
 
@@ -27,18 +29,21 @@ SELECT COUNT(*),
 FROM session
 """
 
+_QUERY_SESSION_TOTALS = _QUERY_V2.replace("FROM session_v2", "FROM session")
+_QUERY_SESSION_COUNT = "SELECT COUNT(*), 0, 0, 0, 0 FROM session"
+
 
 def read_totals(db_path: Path) -> tuple[int, int, float] | None:
     if not db_path.exists():
         return None
-    uri = f"file:{db_path}?mode=ro"
+    uri = f"{db_path.absolute().as_uri()}?mode=ro"
     try:
         con = sqlite3.connect(uri, uri=True)
     except sqlite3.Error:
         return None
     row = None
     try:
-        for query in (_QUERY_V2, _QUERY_V1):
+        for query in (_QUERY_V2, _QUERY_SESSION_TOTALS, _QUERY_V1, _QUERY_SESSION_COUNT):
             try:
                 row = con.execute(query).fetchone()
                 if row is not None and int(row[0] or 0) > 0:
@@ -60,10 +65,11 @@ class OpenCodeProvider(UsageProvider):
     mark = "◇"
 
     def __init__(self, db_path: Path | None = None) -> None:
-        self.db_path = db_path or (Path.home() / ".local" / "share" / "opencode" / "opencode.db")
+        data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share").expanduser()
+        self.db_path = db_path or data / "opencode" / "opencode.db"
 
     def detect(self) -> bool:
-        return self.db_path.exists() or (Path.home() / ".opencode").exists()
+        return self.db_path.is_file() or (Path.home() / ".opencode").is_dir() or bool(shutil.which("opencode"))
 
     def read(self) -> ProviderSnapshot:
         totals = read_totals(self.db_path)
@@ -84,12 +90,7 @@ class OpenCodeProvider(UsageProvider):
                 source="已安装，还没有会话计数",
             )
         count, tokens, cost = totals
-        bits = []
-        if cost > 0:
-            bits.append(f"${cost:.2f}" if cost >= 0.01 else f"${cost:.4f}")
-        if tokens:
-            bits.append(f"{tokens / 1000:.1f}k tok" if tokens >= 1000 else f"{tokens} tok")
-        bits.append(f"{count} 个会话")
+        bits = [part for part in (format_spend(cost, tokens, 0), f"{count} 个会话") if part]
         return ProviderSnapshot(
             id=self.id,
             name=self.name,
