@@ -11,6 +11,8 @@ import sys
 from typing import Callable
 
 from .model import ProviderSnapshot
+from .providers._claude_accounts import claude_account_providers
+from .providers._codex_accounts import account_providers
 from .providers.base import UsageProvider
 from .settings import config_dir
 
@@ -66,7 +68,7 @@ def _user_providers() -> list[UsageProvider]:
 
 
 def iter_providers() -> list[UsageProvider]:
-    return _builtin_providers() + _user_providers()
+    return _builtin_providers() + account_providers() + claude_account_providers() + _user_providers()
 
 
 def read_provider(provider: UsageProvider) -> list[ProviderSnapshot]:

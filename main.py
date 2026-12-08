@@ -23,8 +23,9 @@ def dump() -> None:
         return
     for snap in snaps:
         plan = f" · {snap.plan}" if snap.plan else ""
+        account = f" · {snap.account}" if snap.account else ""
         note = f"  {snap.note}" if snap.note else ""
-        print(f"{snap.mark} {snap.name}{plan}{note}")
+        print(f"{snap.mark} {snap.name}{account}{plan}{note}")
         print(f"  {snap.source}")
         for window in snap.windows:
             remain = format_remaining(window.resets_at)

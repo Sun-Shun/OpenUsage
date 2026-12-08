@@ -144,7 +144,14 @@ def apply_order(snaps: list[ProviderSnapshot], order: list[str] | None) -> list[
     if not order:
         return sort_snapshots(snaps)
     rank = {provider_id: index for index, provider_id in enumerate(order)}
-    return sorted(snaps, key=lambda snap: (rank.get(snap.id, len(rank)), snap.name.lower()))
+
+    def key(snap: ProviderSnapshot) -> tuple[int, bool, str]:
+        provider = _account_group(snap.id)
+        managed = provider != snap.id
+        fallback = rank.get(provider, len(rank)) if managed else len(rank)
+        return rank.get(snap.id, fallback), managed, (snap.account or snap.name).casefold()
+
+    return sorted(snaps, key=key)
 
 
 def sort_snapshots(snaps: list[ProviderSnapshot]) -> list[ProviderSnapshot]:
@@ -153,7 +160,17 @@ def sort_snapshots(snaps: list[ProviderSnapshot]) -> list[ProviderSnapshot]:
         has_note = 0 if snap.note else 1
         return (has_meter, -snap.worst_percent(), has_note, snap.name.lower())
 
-    return sorted(snaps, key=key)
+    groups: dict[str, list[ProviderSnapshot]] = {}
+    for snap in sorted(snaps, key=key):
+        groups.setdefault(_account_group(snap.id), []).append(snap)
+    for provider, group in groups.items():
+        group.sort(key=lambda snap: (snap.id != provider, (snap.account or snap.name).casefold()))
+    return [snap for group in groups.values() for snap in group]
+
+
+def _account_group(ident: str) -> str:
+    provider, _, _ = ident.partition(":")
+    return provider if provider in {"codex", "claude"} else ident
 
 
 def chip_label(window: UsageWindow, show_used: bool) -> str:
@@ -186,7 +203,7 @@ def window_from_limit(node: object, key: str, fallback: str) -> UsageWindow | No
         resets_f = float(resets) if resets is not None else None
     except (TypeError, ValueError):
         resets_f = None
-    minutes = node.get("window_minutes", node.get("windowMinutes"))
+    minutes = node.get("window_minutes", node.get("windowMinutes", node.get("windowDurationMins")))
     try:
         minutes_f = float(minutes) if minutes is not None else None
     except (TypeError, ValueError):

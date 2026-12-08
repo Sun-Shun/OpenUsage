@@ -7,13 +7,7 @@ version="$("$python" -c 'import tomllib; print(tomllib.load(open("pyproject.toml
 arch="$(uname -m)"
 ca_bundle="$("$python" -m certifi)"
 
-iconset="build/macos/OpenUsage.iconset"
-mkdir -p "$iconset"
-for size in 16 32 128 256 512; do
-  sips -z "$size" "$size" assets/macos-icon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
-  sips -z "$((size * 2))" "$((size * 2))" assets/macos-icon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
-done
-iconutil -c icns "$iconset" -o build/macos/OpenUsage.icns
+"$python" -c 'from pathlib import Path; from usage_dock.macos import build_icon; build_icon(Path("build/macos/OpenUsage.icns"))'
 
 "$python" -m PyInstaller --noconfirm --windowed --name OpenUsage \
   --icon "$PWD/build/macos/OpenUsage.icns" \
@@ -21,6 +15,7 @@ iconutil -c icns "$iconset" -o build/macos/OpenUsage.icns
   --collect-submodules usage_dock.providers \
   --runtime-hook packaging/macos/runtime.py \
   --add-data "$ca_bundle:." \
+  --add-data "$PWD/assets/macos-icon-v2.png:assets" \
   --workpath build/macos --specpath build/macos --distpath dist/macos \
   main.py
 

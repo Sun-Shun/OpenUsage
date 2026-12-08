@@ -31,6 +31,9 @@ class ProviderSnapshot:
     source: str = ""
     note: str | None = None
     error: str | None = None
+    account: str | None = None
+    auth_status: str | None = None
+    auth_hint: str | None = None
 
     def tightest(self) -> UsageWindow | None:
         ranked = [w for w in self.windows if w.used_percent is not None]

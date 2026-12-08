@@ -10,6 +10,7 @@ An always-on-top, lightweight desktop usage dock for local AI coding tools on Li
 
 - **Unified Meters & Threshold Colors**: Choose **已用** (Used) or **剩余** (Remaining) in Settings. Bar fill follows your choice and colors reflect consumption (`<80%` green, `80%–89%` yellow, `>=90%` red).
 - **Compact & Detailed Views**: Compact mode displays each tool's tightest quota window; click the title bar (or switch in Settings) to expand all quota windows, reset countdowns, and Cursor's team pooled usage (`0.43 / 1,750$`).
+- **Multiple accounts**: In **Settings → 账号 → 添加账号**, add a named Codex account through the official browser login or register an existing Claude Code `CLAUDE_CONFIG_DIR`. Additional Codex cards show live quota. Claude Code cards reflect each directory’s login status and local history. They show a quota when a local record includes one. Removing a Claude Code profile from the panel leaves its files and login in place.
 - **Auto-Discovery of Local AI Tools**: Automatically scans `usage_dock/providers/*.py` and `~/.config/usage-dock/providers/*.py` on refresh. Tools without usage data are hidden by default. Manage detected tools in Settings.
 - **Custom 7-Day Budgets**: For pay-as-you-go / spend-based tools (like Claude, Gemini, Cline, Aider), set an optional USD budget in Settings to render a percentage progress bar alongside cost & token counts.
 - **Smooth Drag & Resize**:
@@ -17,6 +18,10 @@ An always-on-top, lightweight desktop usage dock for local AI coding tools on Li
   - Drag `⋮` on the left of any card to reorder tools with a live drop indicator.
   - Drag `◢` in the bottom-right corner to resize.
 - **Fast Non-Blocking Refresh**: Parallel provider collection with incremental UI updates and configurable refresh intervals (`5s` / `15s` / `30s` / `60s`).
+
+On first launch, check the local Codex sign-in under **Settings → Accounts**. Existing ChatGPT sign-ins show the plan and a masked address. If Codex is signed out, choose **登录本机账号** to authorize it in your browser. **添加额外账号** adds an independent Codex login or a separate Claude Code configuration.
+
+To create a separate Claude Code profile, run `CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude auth login`, complete sign-in, and select `~/.claude-work` when adding the profile. Use the same `CLAUDE_CONFIG_DIR` when launching Claude Code with that account. Cursor and Antigravity use their existing local sign-ins.
 
 ---
 
@@ -27,7 +32,7 @@ Python 3.10+ and GTK3 (`PyGObject`):
 
 ```bash
 # Ubuntu / Debian
-sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-secretstorage
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 librsvg2-common python3-secretstorage
 
 # Fedora
 sudo dnf install python3-gobject gtk3 python3-secretstorage
@@ -49,6 +54,8 @@ python3 main.py
 # Or print a one-shot CLI summary
 python3 main.py --dump
 ```
+
+The Linux installer adds the OpenUsage launcher with the current app icon. Login startup is available in Settings.
 
 ### macOS
 

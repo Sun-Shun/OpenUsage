@@ -1,4 +1,4 @@
-"""Codex quota from the latest local session rollout.
+"""Codex account quota, with local session rollouts as a fallback.
 
 Codex writes ``rate_limits`` into ``~/.codex/sessions/**/rollout-*.jsonl``.
 The dock reads that file and does not open ``auth.json``.
@@ -7,12 +7,14 @@ The dock reads that file and does not open ``auth.json``.
 from __future__ import annotations
 
 import json
-import os
-import shutil
+import time
+from dataclasses import replace
 from pathlib import Path
 
+from ..cache import generation, ttl
 from ..model import ProviderSnapshot
 from ..present import windows_from_rate_limits
+from ._codex_accounts import codex_executable, default_codex_home, read_default_account
 from .base import UsageProvider
 
 
@@ -118,12 +120,25 @@ class CodexProvider(UsageProvider):
     mark = "⚙"
 
     def __init__(self, home: Path | None = None) -> None:
-        self.home = home or Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+        self.home = home or default_codex_home()
+        self._cache: tuple[int, float, ProviderSnapshot] | None = None
 
     def detect(self) -> bool:
-        return self.home.is_dir() or bool(shutil.which("codex"))
+        return self.home.is_dir() or bool(codex_executable())
 
     def read(self) -> ProviderSnapshot:
+        stamp = generation()
+        if self._cache and self._cache[0] == stamp and time.monotonic() - self._cache[1] < ttl():
+            return self._cache[2]
+        live = read_default_account(self.home)
+        if live.auth_status in {"unavailable", "not-installed"}:
+            saved = self._read_rollouts()
+            if saved.windows:
+                live = replace(live, windows=saved.windows, plan=saved.plan, source="Codex 本机配额快照 · 登录状态未确认")
+        self._cache = stamp, time.monotonic(), live
+        return live
+
+    def _read_rollouts(self) -> ProviderSnapshot:
         candidates = recent_rollouts(self.home / "sessions") or recent_rollouts(
             self.home / "archived_sessions"
         )
@@ -133,6 +148,7 @@ class CodexProvider(UsageProvider):
                 name=self.name,
                 mark=self.mark,
                 source="已安装，还没有会话记录",
+                account="本机默认",
             )
         fallback: ProviderSnapshot | None = None
         for path in candidates[:6]:
@@ -151,6 +167,7 @@ class CodexProvider(UsageProvider):
             snap.id = self.id
             snap.name = self.name
             snap.mark = self.mark
+            snap.account = "本机默认"
             if snap.windows:
                 return snap
             if fallback is None:

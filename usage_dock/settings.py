@@ -28,7 +28,7 @@ class Settings:
     x: int | None = None
     y: int | None = None
     user_placed: bool = False
-    width: int = 280
+    width: int = 320
     height: int = 460
     order: list[str] | None = None
     user_sized: bool = False
@@ -70,7 +70,7 @@ class Settings:
         try:
             self.width = int(self.width)
         except (TypeError, ValueError):
-            self.width = 280
+            self.width = 320
         try:
             self.height = int(self.height)
         except (TypeError, ValueError):

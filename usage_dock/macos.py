@@ -5,8 +5,12 @@ from __future__ import annotations
 import os
 import plistlib
 import shlex
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
+
+from .assets import APP_ICON
 
 _APP_ID = "com.sun-shun.openusage"
 
@@ -34,14 +38,33 @@ def _write_launcher(path: Path) -> None:
     path.chmod(0o755)
 
 
+def build_icon(destination: Path) -> None:
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as folder:
+        iconset = Path(folder) / "OpenUsage.iconset"
+        iconset.mkdir()
+        for size in (16, 32, 128, 256, 512):
+            for scale, suffix in ((1, ""), (2, "@2x")):
+                pixels = str(size * scale)
+                target = iconset / f"icon_{size}x{size}{suffix}.png"
+                subprocess.run(
+                    ["/usr/bin/sips", "-z", pixels, pixels, str(APP_ICON), "--out", str(target)],
+                    check=True, stdout=subprocess.DEVNULL,
+                )
+        subprocess.run(["/usr/bin/iconutil", "-c", "icns", str(iconset), "-o", str(destination)], check=True)
+
+
 def install_launchers() -> None:
     app = _app_path()
     executable = app / "Contents" / "MacOS" / "OpenUsage"
+    icon = app / "Contents" / "Resources" / "OpenUsage.icns"
+    build_icon(icon)
     _write_launcher(executable)
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({
         "CFBundleDisplayName": "OpenUsage",
         "CFBundleExecutable": executable.name,
         "CFBundleIdentifier": _APP_ID,
+        "CFBundleIconFile": icon.name,
         "CFBundleName": "OpenUsage",
         "CFBundlePackageType": "APPL",
         "LSUIElement": True,

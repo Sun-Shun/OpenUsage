@@ -10,6 +10,7 @@
 
 - **统一进度条与配色**。在设置里选择「已用」或「剩余」，数字和条长会一起切换。颜色按消耗计算（`<80%` 绿色、`80%–89%` 黄色、`>=90%` 红色）。
 - **紧凑 / 详细切换**：紧凑模式只显示每个工具最紧的一档窗口；点击标题「用量」或在设置里切到详细模式，即可展开全部窗口（含重置倒计时、Cursor 团队共享额度 `0.43 / 1,750$` 等）。
+- **多账号显示**。在「设置 → 账号 → 添加账号」可以通过浏览器登录 Codex，或添加已配置的 Claude Code 目录（`CLAUDE_CONFIG_DIR`）。Codex 卡片显示实时配额，Claude Code 卡片显示各配置的登录状态和本地会话用量，有本地配额快照时也会显示。移除 Claude Code 卡片会保留原配置和登录。
 - **自动识别本地工具**。刷新时扫描内置和 `~/.config/usage-dock/providers/` 中的工具。暂无用量的工具默认隐藏，可在设置中管理各工具的显示状态。
 - **自定义 7 天预算进度条**：对于按量计费、没有固定套餐配额的工具（如 Claude、Gemini、Cline、Aider 等），可在设置页直接填写美元预算（`预算$`），自动按「已花费用 / 预算」显示进度条。
 - **流畅拖拽与缩放**：
@@ -17,6 +18,10 @@
   - 按住卡片左侧 `⋮` 可上下拖动排序（带插入指示线），松手自动记住顺序。
   - 拖动右下角 `◢` 可调整窗口大小。
 - **并发快速刷新**：多工具并发拉取并增量更新界面，支持在设置页调整 `5秒` / `15秒` / `30秒` / `60秒` 刷新间隔。
+
+首次使用时，在「设置 → 账号」查看本机 Codex 的登录状态。已有登录会显示套餐和掩码邮箱。未登录时，点击「登录本机账号」并在浏览器授权。点击「添加额外账号」可单独登录额外的 ChatGPT 账号，或添加 Claude Code 的另一个配置目录。
+
+如需创建独立的 Claude Code 配置，可运行 `CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude auth login`。完成登录后，在 OpenUsage 中选择 `~/.claude-work`。使用该账号启动 Claude Code 时，指定同一个 `CLAUDE_CONFIG_DIR`。Cursor、Antigravity 等工具沿用各自客户端的登录状态。
 
 ---
 
@@ -27,7 +32,7 @@
 
 ```bash
 # Ubuntu / Debian
-sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 python3-secretstorage
+sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 librsvg2-common python3-secretstorage
 
 # Fedora
 sudo dnf install python3-gobject gtk3 python3-secretstorage
@@ -49,6 +54,8 @@ python3 main.py
 # 或仅在终端查看当前读到的用量
 python3 main.py --dump
 ```
+
+运行安装脚本后，Linux 应用菜单里会显示新版 OpenUsage 图标。可在设置中启用「登录后自动打开」。
 
 ### macOS
 

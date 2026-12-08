@@ -9,15 +9,17 @@ counters.
 from __future__ import annotations
 
 import json
+import os
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from ..cache import generation, ttl
 from ..local_spend import current_provider_name, spend_windows
 from ..model import ProviderSnapshot, UsageWindow
 from ..net import request_json
-from ..present import windows_from_rate_limits
+from ..present import window_from_limit, windows_from_rate_limits
 from ..quota import parse_zhipu_quota
 from .base import UsageProvider
 
@@ -77,6 +79,13 @@ def summarize_transcript(path: Path) -> tuple[float, int, list[UsageWindow]]:
             payload = obj.get("rate_limits")
             if isinstance(payload, dict):
                 parsed = windows_from_rate_limits(payload)
+                if not parsed:
+                    for field, key, label in (("five_hour", "session", "5h"), ("seven_day", "weekly", "wk")):
+                        item = payload.get(field)
+                        if isinstance(item, dict):
+                            window = window_from_limit({**item, "used_percent": item.get("used_percentage")}, key, label)
+                            if window:
+                                parsed.append(window)
                 if parsed:
                     windows = parsed
     return cost, tokens, windows
@@ -155,7 +164,7 @@ class ClaudeProvider(UsageProvider):
     mark = "✳"
 
     def __init__(self, home: Path | None = None) -> None:
-        self.home = home or (Path.home() / ".claude")
+        self.home = home or Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
 
     def detect(self) -> bool:
         return self.home.exists() or (Path.home() / ".claude.json").exists()
@@ -171,6 +180,7 @@ class ClaudeProvider(UsageProvider):
                 plan=plan,
                 windows=quota,
                 source="智谱套餐额度",
+                account="本机默认",
             )
         logged = spend_windows("claude")
         if logged:
@@ -181,10 +191,11 @@ class ClaudeProvider(UsageProvider):
                 plan=plan,
                 windows=logged,
                 source="本地代理记录的 5 小时 / 7 天用量",
+                account="本机默认",
             )
-        return self._from_transcripts(plan)
+        return replace(self.read_local(plan), account="本机默认")
 
-    def _from_transcripts(self, plan: str | None) -> ProviderSnapshot:
+    def read_local(self, plan: str | None) -> ProviderSnapshot:
         files = recent_transcripts(self.home / "projects")
         if not files:
             return ProviderSnapshot(

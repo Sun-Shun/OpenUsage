@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import math
-import shutil
-import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -18,6 +16,8 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango
 
+from .accounts_ui import AccountPanel
+from .assets import APP_ICON
 from .cache import invalidate, set_ttl
 from .model import ProviderSnapshot, UsageWindow
 from .present import (
@@ -32,14 +32,20 @@ from .present import (
 from .providers.feeds import import_feed
 from .registry import collect_snapshots, iter_providers
 from .settings import Settings, load_settings, save_settings
+from .theme import CSS, style_dialog, style_input
 
 _MACOS = sys.platform == "darwin"
+if _MACOS:
+    from . import macos as desktop
+else:
+    from . import linux as desktop
+
 _USAGE_MODES = [("used", "已用"), ("left", "剩余")]
 
 _TONES = {
-    "green": (0.239, 0.863, 0.592),
-    "yellow": (0.961, 0.769, 0.318),
-    "red": (0.937, 0.325, 0.314),
+    "green": (0.39, 0.84, 0.68),
+    "yellow": (0.99, 0.72, 0.39),
+    "red": (0.98, 0.46, 0.52),
     "muted": (1, 1, 1),
 }
 
@@ -67,190 +73,25 @@ _FALLBACK_ACCENTS = (
     (0.92, 0.74, 0.32),
     (0.55, 0.58, 0.95),
 )
-
-_CSS = b"""
-window, window.background { background-color: transparent; }
-window.settings-error { background-color: #1b1c20; color: #f4f4f5; }
-window.settings-error label { color: #f4f4f5; }
-.dock {
-  background-color: transparent;
-  padding: 8px;
-}
-.dock label { color: #ececee; }
-.dock label.muted { color: #8b8b93; }
-.dock label.sub { color: #8b8b93; font-size: 10px; }
-.dock label.green { color: #3ddc97; }
-.dock label.yellow { color: #f5c451; }
-.dock label.red { color: #ef5350; }
-.dock label.title { font-weight: 700; font-size: 13px; }
-.dock .settings-page,
-.dock .settings-page viewport {
-  background-color: #1b1c20;
-  color: #f4f4f5;
-}
-.dock .settings-page label { color: #f4f4f5; font-size: 13px; }
-.dock .settings-page label.section { font-weight: 600; color: #d1d5df; }
-.dock .settings-page checkbutton { padding: 3px 0; }
-.dock .settings-page checkbutton check {
-  min-width: 14px;
-  min-height: 14px;
-  margin-right: 4px;
-  background: #30333b;
-  border: 1px solid #8992a5;
-  border-radius: 4px;
-  box-shadow: none;
-}
-.dock .settings-page checkbutton check:checked {
-  background-color: #476fab;
-  border-color: #91bbff;
-  color: #ffffff;
-}
-.dock scrollbar, .dock scrollbar trough {
-  background: #272932;
-  border-color: #272932;
-}
-.dock scrollbar slider {
-  background: #6f7788;
-  border-color: #272932;
-}
-.dock scrollbar slider:hover { background-color: #8992a5; }
-.drag-grip {
-  padding: 2px 4px;
-  border-radius: 6px;
-}
-.drag-grip:hover {
-  background-color: rgba(255, 255, 255, 0.10);
-}
-.drag-grip:hover label.muted {
-  color: #ececee;
-}
-button.flat, button.flat:hover, button.flat:active {
-  background: none;
-  border: none;
-  box-shadow: none;
-  color: #c8c8ce;
-  padding: 2px 6px;
-  border-radius: 6px;
-}
-button.flat:hover { background-color: rgba(255, 255, 255, 0.08); }
-button.flat.on {
-  background-color: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-}
-button.seg, button.seg:hover, button.seg:active {
-  background: #30333b;
-  color: #f4f4f5;
-  border: 1px solid #4e5563;
-  box-shadow: none;
-  border-radius: 6px;
-  padding: 4px 6px;
-  min-width: 0;
-}
-button.seg:hover { background-color: #414654; }
-button.seg.on, button.seg.on:hover {
-  background-color: #36547e;
-  border-color: #91bbff;
-}
-button.pill, button.pill:hover, button.pill:active {
-  background: #30333b;
-  border: 1px solid #4e5563;
-  box-shadow: none;
-  border-radius: 6px;
-  padding: 2px 8px;
-}
-.dock .settings-page button.pill label { font-size: 12px; }
-button.pill.on {
-  background-color: #234e3e;
-  border-color: #4f9b7b;
-}
-entry.budget-entry {
-  background: #30333b;
-  color: #f4f4f5;
-  border: 1px solid #60697a;
-  border-radius: 6px;
-  padding: 2px 6px;
-  min-height: 0;
-  font-size: 12px;
-}
-entry.budget-entry placeholder { color: #c6cbd5; }
-entry.budget-entry:focus {
-  border-color: #91bbff;
-}
-button.seg:focus, button.pill:focus { border-color: #b8d4ff; }
-.sep { background-color: rgba(255, 255, 255, 0.08); min-height: 1px; }
-"""
+_CARD_SURFACE = (0.076, 0.113, 0.163)
 
 
-def _app_dir() -> Path:
-    return Path(__file__).resolve().parent.parent
 
 
-def desktop_entry() -> str:
-    script = _app_dir() / "main.py"
-    return (
-        "[Desktop Entry]\n"
-        "Name=用量\n"
-        "Comment=挂在桌面上的本地 AI 工具用量\n"
-        f"Exec=python3 {script}\n"
-        "Icon=utilities-system-monitor\n"
-        "Terminal=false\n"
-        "Type=Application\n"
-        "Categories=Utility;\n"
-        "StartupNotify=false\n"
-    )
-
-
-def install_launcher() -> None:
-    dest = Path.home() / ".local" / "share" / "applications" / "usage-dock.desktop"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(desktop_entry(), encoding="utf-8")
-
-
-def systemd_service_unit() -> str:
-    script = _app_dir() / "main.py"
-    return (
-        "[Unit]\n"
-        "Description=OpenUsage Desktop AI Usage Dock\n"
-        "After=graphical-session.target\n"
-        "\n"
-        "[Service]\n"
-        "Type=simple\n"
-        f"ExecStart={sys.executable} {script}\n"
-        "Restart=on-failure\n"
-        "RestartSec=3\n"
-        "\n"
-        "[Install]\n"
-        "WantedBy=graphical-session.target\n"
-    )
-
-
-def set_autostart(enabled: bool) -> None:
-    if _MACOS:
-        from .macos import set_autostart as set_macos_autostart
-
-        set_macos_autostart(enabled)
-        return
-
-    dest = Path.home() / ".config" / "autostart" / "usage-dock.desktop"
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    if enabled:
-        dest.write_text(desktop_entry(), encoding="utf-8")
-    elif dest.exists():
-        dest.unlink()
-
-    if not shutil.which("systemctl"):
-        return
-    unit_path = Path.home() / ".config" / "systemd" / "user" / "usage-dock.service"
+def _app_badge() -> Gtk.Image | None:
     try:
-        if enabled:
-            unit_path.parent.mkdir(parents=True, exist_ok=True)
-            unit_path.write_text(systemd_service_unit(), encoding="utf-8")
-            subprocess.run(["systemctl", "--user", "daemon-reload"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["systemctl", "--user", "enable", "usage-dock.service"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        else:
-            subprocess.run(["systemctl", "--user", "disable", "usage-dock.service"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    except OSError:
-        pass
+        icon = cairo.ImageSurface.create_from_png(str(APP_ICON))
+    except (cairo.Error, OSError):
+        return None
+    size = 56
+    scaled = cairo.ImageSurface(cairo.FORMAT_ARGB32, size, size)
+    paint = cairo.Context(scaled)
+    paint.scale(size / icon.get_width(), size / icon.get_height())
+    paint.set_source_surface(icon)
+    paint.get_source().set_filter(cairo.FILTER_BEST)
+    paint.paint()
+    scaled.set_device_scale(2, 2)
+    return Gtk.Image.new_from_surface(scaled)
 
 
 def _rounded(cr, x, y, width, height, radius) -> None:
@@ -291,7 +132,7 @@ class Meter(Gtk.DrawingArea):
         super().__init__()
         self.fraction = 0.0
         self.tone_name = "muted"
-        self.set_size_request(48 if expand else width, 6)
+        self.set_size_request(24 if expand else width, 5)
         self.set_valign(Gtk.Align.CENTER)
         self.set_vexpand(False)
         self.set_hexpand(expand)
@@ -307,16 +148,16 @@ class Meter(Gtk.DrawingArea):
 
     def _draw(self, _widget, cr) -> bool:
         width = max(1, self.get_allocated_width())
-        bar_h = 6
+        bar_h = 5
         y = max(0, (self.get_allocated_height() - bar_h) / 2)
         _rounded(cr, 0, y, width, bar_h, bar_h / 2)
-        cr.set_source_rgba(1, 1, 1, 0.10)
+        cr.set_source_rgb(0.152, 0.214, 0.286)
         cr.fill()
         fill = width * self.fraction
         if fill <= 0:
             return False
         color = _TONES.get(self.tone_name, _TONES["muted"])
-        _rounded(cr, 0, y, max(fill, 4), bar_h, bar_h / 2)
+        _rounded(cr, 0, y, fill, bar_h, bar_h / 2)
         if self.tone_name == "muted":
             cr.set_source_rgba(1, 1, 1, 0.28)
         else:
@@ -561,30 +402,42 @@ class ToolIcon(Gtk.DrawingArea):
         return False
 
 
+def _surface_tint(rgb: tuple[float, float, float], strength: float) -> tuple[float, float, float]:
+    r, g, b = (base + (tint - base) * strength for base, tint in zip(_CARD_SURFACE, rgb))
+    return r, g, b
+
+
 class _WindowRow:
     """In-place updatable row for a single UsageWindow."""
 
-    def __init__(self, window: UsageWindow, show_used: bool) -> None:
+    def __init__(self, window: UsageWindow, show_used: bool, names: Gtk.SizeGroup, show_reset: bool) -> None:
         self.has_meter = window.used_percent is not None
         self.meter: Meter | None = None
         self.pct_label: Gtk.Label | None = None
         self.remain_label: Gtk.Label | None = None
         self.detail_label: Gtk.Label | None = None
         self.sub_label: Gtk.Label | None = None
-        self.name_label = _label(window.label, "muted")
+        self.name_label = _label(window.label, "quota-window")
+        self.name_label.set_max_width_chars(15)
+        names.add_widget(self.name_label)
 
         if self.has_meter:
-            self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-            bar_row = Gtk.Box(spacing=6)
-            bar_row.pack_start(self.name_label, False, False, 0)
+            self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            values = Gtk.Box(spacing=7)
+            values.pack_start(self.name_label, False, False, 0)
             self.meter = Meter(expand=True)
-            self.pct_label = _label("", "muted")
-            self.remain_label = _label("", "muted")
-            self.remain_label.set_tooltip_text("配额重置倒计时")
-            bar_row.pack_start(self.meter, True, True, 0)
-            bar_row.pack_start(self.pct_label, False, False, 0)
-            bar_row.pack_start(self.remain_label, False, False, 0)
-            self.box.pack_start(bar_row, False, False, 0)
+            self.pct_label = _label("", "quota-number")
+            self.pct_label.set_width_chars(4)
+            self.pct_label.set_xalign(1)
+            values.pack_start(self.meter, True, True, 0)
+            values.pack_end(self.pct_label, False, False, 0)
+            if show_reset:
+                self.remain_label = _label("", "reset")
+                self.remain_label.set_width_chars(7)
+                self.remain_label.set_max_width_chars(9)
+                self.remain_label.set_xalign(1)
+                values.pack_end(self.remain_label, False, False, 0)
+            self.box.pack_start(values, False, False, 0)
             if window.detail:
                 self.sub_label = _label(window.detail, "sub", expand=True)
                 self.sub_label.set_xalign(1.0)
@@ -605,18 +458,19 @@ class _WindowRow:
                 self.detail_label.set_text(text)
             return
         assert window.used_percent is not None
-        assert self.meter is not None and self.pct_label is not None and self.remain_label is not None
+        assert self.meter is not None and self.pct_label is not None
         tone_name = tone(window.used_percent)
         self.meter.set_meter(fill_fraction(window.used_percent, show_used), tone_name)
         pct_text = f"{shown_percent(window.used_percent, show_used)}%"
         if self.pct_label.get_text() != pct_text:
             self.pct_label.set_text(pct_text)
         _set_tone_class(self.pct_label, tone_name)
-        remain = format_remaining(window.resets_at) or ""
-        if self.remain_label.get_text() != remain:
-            self.remain_label.set_text(remain)
-        self.remain_label.set_visible(bool(remain))
-        self.remain_label.set_no_show_all(not remain)
+        if self.remain_label is not None:
+            remain = format_remaining(window.resets_at) or ""
+            if self.remain_label.get_text() != remain:
+                self.remain_label.set_text(remain)
+                self.remain_label.set_tooltip_text(f"配额重置 · {remain}" if remain else None)
+                self.remain_label.get_accessible().set_name(f"配额重置 {remain}" if remain else "")
         if self.sub_label is not None and window.detail:
             if self.sub_label.get_text() != window.detail:
                 self.sub_label.set_text(window.detail)
@@ -634,11 +488,11 @@ class ToolCard(Gtk.EventBox):
         self._error_label: Gtk.Label | None = None
 
         self.set_app_paintable(True)
-        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        self.body.set_margin_start(8)
-        self.body.set_margin_end(8)
-        self.body.set_margin_top(7)
-        self.body.set_margin_bottom(7)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        self.body.set_margin_start(10)
+        self.body.set_margin_end(10)
+        self.body.set_margin_top(8)
+        self.body.set_margin_bottom(9)
         self.add(self.body)
 
         self.head = Gtk.Box(spacing=6)
@@ -662,15 +516,21 @@ class ToolCard(Gtk.EventBox):
         self._icon = ToolIcon(provider_id, "", rgb)
         self.head.pack_start(self._icon, False, False, 0)
 
-        self._title_label = _label("", expand=True, wrap=True)
-        self.head.pack_start(self._title_label, True, True, 0)
-
-        self._headline_label = _label("", "muted")
-        self.head.pack_start(self._headline_label, False, False, 0)
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        self._title_label = _label("", "tool-name", expand=True)
+        identity.pack_start(self._title_label, False, False, 0)
+        self._account_label = _label("", "account-name")
+        identity.pack_start(self._account_label, False, False, 0)
+        self.head.pack_start(identity, True, True, 0)
+        self._plan_label = _label("", "plan")
+        self._plan_label.set_max_width_chars(13)
+        self._plan_label.set_valign(Gtk.Align.CENTER)
+        self.head.pack_start(self._plan_label, False, False, 0)
 
         self.hide_button = Gtk.Button(label="×")
         self.hide_button.get_style_context().add_class("flat")
-        self.hide_button.set_tooltip_text("隐藏")
+        self.hide_button.get_style_context().add_class("card-dismiss")
+        self.hide_button.set_tooltip_text("隐藏此工具")
         self.head.pack_end(self.hide_button, False, False, 0)
 
         self.body.pack_start(self.head, False, False, 0)
@@ -698,31 +558,28 @@ class ToolCard(Gtk.EventBox):
     def update(self, snap: ProviderSnapshot, show_used: bool, show_all: bool) -> bool:
         """Update card contents in-place. Returns True when row structure changed."""
         self.set_tooltip_text(snap.source or None)
-        self._icon.set_icon(snap.id, snap.mark, self.rgb)
-        title = snap.name if not snap.plan else f"{snap.name} · {snap.plan}"
+        self._icon.set_icon(snap.id.partition(":")[0], snap.mark, self.rgb)
+        title = snap.name
         if self._title_label.get_text() != title:
             self._title_label.set_text(title)
 
-        headline = snap.tightest()
-        if headline is not None and headline.used_percent is not None:
-            hl_text = f"{shown_percent(headline.used_percent, show_used)}%"
-            hl_tone = tone(headline.used_percent)
-            if self._headline_label.get_text() != hl_text:
-                self._headline_label.set_text(hl_text)
-            _set_tone_class(self._headline_label, hl_tone)
-            self._headline_label.set_no_show_all(False)
-            self._headline_label.show()
-        else:
-            self._headline_label.set_no_show_all(True)
-            self._headline_label.hide()
+        for label, text in ((self._account_label, snap.account), (self._plan_label, snap.plan)):
+            if label.get_text() != (text or ""):
+                label.set_text(text or "")
+                label.set_tooltip_text(text)
+            label.set_no_show_all(not text)
+            label.set_visible(bool(text))
 
+        headline = snap.tightest()
         windows = snap.windows if show_all else ([headline] if headline is not None else [])
         windows = [item for item in windows if item is not None]
+        show_reset = any(window.used_percent is not None and window.resets_at is not None for window in windows)
         note = snap.note or (snap.source if not snap.error else "")
         show_note = bool(not windows and note)
         show_err = bool(snap.error)
         sig = (
             tuple((item.key, item.used_percent is not None, bool(item.detail)) for item in windows),
+            show_reset,
             show_note,
             show_err,
         )
@@ -743,8 +600,9 @@ class ToolCard(Gtk.EventBox):
         self._window_rows = []
         self._note_label = None
         self._error_label = None
+        names = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
         for item in windows:
-            row = _WindowRow(item, show_used)
+            row = _WindowRow(item, show_used, names, show_reset)
             self._window_rows.append(row)
             self._rows_box.pack_start(row.box, False, False, 0)
         if show_note:
@@ -754,9 +612,6 @@ class ToolCard(Gtk.EventBox):
             self._error_label = _label(snap.error, "red", expand=True)
             self._rows_box.pack_start(self._error_label, False, False, 0)
         self._rows_box.show_all()
-        for row in self._window_rows:
-            if row.remain_label is not None and not row.remain_label.get_text():
-                row.remain_label.hide()
         return True
 
     def _draw(self, _widget, cr) -> bool:
@@ -765,17 +620,15 @@ class ToolCard(Gtk.EventBox):
         if width <= 0 or height <= 0:
             return False
         red, green, blue = self.rgb
-        _rounded(cr, 0, 0, width, height, 10)
-        cr.set_source_rgba(red, green, blue, 0.30 if self._dragged else 0.20)
-        cr.fill()
+        _rounded(cr, 0.5, 0.5, width - 1, height - 1, 11)
+        cr.set_source_rgb(*_surface_tint(self.rgb, 0.11))
+        cr.fill_preserve()
         if self._dragged:
-            _rounded(cr, 1, 1, width - 2, height - 2, 9)
-            cr.set_source_rgba(red, green, blue, 0.90)
-            cr.set_line_width(1.5)
-            cr.stroke()
-        cr.rectangle(0, 8, 3, max(4, height - 16))
-        cr.set_source_rgba(red, green, blue, 0.95)
-        cr.fill()
+            cr.set_source_rgba(red, green, blue, 0.85)
+        else:
+            cr.set_source_rgb(0.152, 0.222, 0.313)
+        cr.set_line_width(1)
+        cr.stroke()
         return False
 
 
@@ -786,12 +639,11 @@ class UsageDock(Gtk.Window):
         present: bool = True,
         persist_geometry: bool = True,
     ) -> None:
-        super().__init__(title="用量")
+        super().__init__(title="OpenUsage")
+        self.get_style_context().add_class("usage-window")
         self.settings = settings or load_settings()
-        if _MACOS and settings is None:
-            from .macos import autostart_enabled
-
-            self.settings.autostart = autostart_enabled()
+        if settings is None:
+            self.settings.autostart = desktop.autostart_enabled()
         self._present = present
         self._persist_geometry = persist_geometry
         self._press: tuple[float, float, int, int] | None = None
@@ -801,6 +653,7 @@ class UsageDock(Gtk.Window):
         self._cards: Gtk.Box | None = None
         self._card_map: dict[str, ToolCard] = {}
         self._empty_label: Gtk.Label | None = None
+        self._empty_panel: Gtk.Box | None = None
         self._snaps: list[ProviderSnapshot] = []
         self._snaps_by_id: dict[str, ProviderSnapshot] = {}
         self._fetching = False
@@ -815,6 +668,7 @@ class UsageDock(Gtk.Window):
         self._tools_sig: tuple | None = None
         self._budget_timers: dict[str, int] = {}
         self._settings_open = False
+        self._removed_accounts: set[str] = set()
         self._timer = 0
         set_ttl(self.settings.refresh_seconds)
         self._apply_window_hints()
@@ -840,6 +694,11 @@ class UsageDock(Gtk.Window):
         self.set_decorated(False)
         self.set_keep_above(True)
         if not _MACOS:
+            self.set_wmclass("openusage", "OpenUsage")
+            try:
+                self.set_icon_from_file(str(APP_ICON))
+            except GLib.Error:
+                pass
             self.stick()
             self.set_skip_taskbar_hint(True)
             self.set_skip_pager_hint(True)
@@ -930,10 +789,10 @@ class UsageDock(Gtk.Window):
             return False
         cr.save()
         _rounded(cr, 0, 0, width, height, 16)
-        cr.set_source_rgba(0.086, 0.086, 0.094, 0.96)
+        cr.set_source_rgb(0.041, 0.066, 0.100)
         cr.fill()
         _rounded(cr, 0.5, 0.5, width - 1, height - 1, 15.5)
-        cr.set_source_rgba(1, 1, 1, 0.08)
+        cr.set_source_rgb(0.161, 0.222, 0.302)
         cr.set_line_width(1)
         cr.stroke()
         cr.restore()
@@ -941,7 +800,7 @@ class UsageDock(Gtk.Window):
 
     def _apply_css(self) -> None:
         provider = Gtk.CssProvider()
-        provider.load_from_data(_CSS)
+        provider.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(
             self.get_screen(),
             provider,
@@ -956,28 +815,53 @@ class UsageDock(Gtk.Window):
         scroll.set_vexpand(True)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        box.set_margin_start(4)
-        box.set_margin_end(4)
-        box.set_margin_top(2)
-        box.set_margin_bottom(4)
+        box.set_margin_end(3)
+        box.set_margin_bottom(3)
+        field_labels = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
 
-        box.pack_start(_label("百分比显示", "section"), False, False, 0)
+        def section(title: str = "") -> Gtk.Box:
+            group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+            group.get_style_context().add_class("settings-section")
+            if title:
+                group.pack_start(_label(title, "section"), False, False, 0)
+            box.pack_start(group, False, False, 0)
+            return group
+
+        def field(title: str, control: Gtk.Widget) -> Gtk.Box:
+            row = Gtk.Box(spacing=6)
+            row.get_style_context().add_class("settings-row")
+            label = _label(title, "field-label", expand=True)
+            label.set_tooltip_text(title)
+            field_labels.add_widget(label)
+            row.pack_start(label, True, True, 0)
+            row.pack_end(control, True, True, 0)
+            return row
+
+        self._account_panel = AccountPanel(self._accounts_changed, self._settings_error)
+        section().pack_start(self._account_panel, False, False, 0)
+
+        display = section("显示")
         self.used_buttons = self._segment(
             _USAGE_MODES,
             self._usage_mode(),
             self._on_mode,
         )
-        box.pack_start(self.used_buttons, False, False, 0)
+        display.pack_start(field("百分比显示", self.used_buttons), False, False, 0)
 
-        box.pack_start(_label("卡片密度", "section"), False, False, 0)
         self.density_buttons = self._segment(
             [("compact", "紧凑"), ("detailed", "详细")],
             self.settings.density,
             self._on_density,
         )
-        box.pack_start(self.density_buttons, False, False, 0)
+        display.pack_start(field("卡片密度", self.density_buttons), False, False, 0)
 
-        box.pack_start(_label("刷新间隔", "section"), False, False, 0)
+        self.hide_empty_check = Gtk.CheckButton(label="隐藏暂无用量的工具")
+        self.hide_empty_check.set_active(self.settings.hide_empty)
+        self.hide_empty_check.connect("toggled", self._on_hide_empty)
+        display.pack_start(self.hide_empty_check, False, False, 0)
+
+        behavior = section("刷新与启动")
+        behavior.pack_start(_label("刷新间隔", "field-label"), False, False, 0)
         interval = str(self.settings.refresh_seconds)
         if interval not in {"5", "15", "30", "60"}:
             interval = "15"
@@ -986,53 +870,31 @@ class UsageDock(Gtk.Window):
             interval,
             self._on_interval,
         )
-        box.pack_start(self.refresh_buttons, False, False, 0)
-
-        sep1 = Gtk.Box()
-        sep1.get_style_context().add_class("sep")
-        box.pack_start(sep1, False, False, 2)
-
-        self.hide_empty_check = Gtk.CheckButton(label="隐藏暂无用量的工具")
-        self.hide_empty_check.set_active(self.settings.hide_empty)
-        self.hide_empty_check.connect("toggled", self._on_hide_empty)
-        box.pack_start(self.hide_empty_check, False, False, 0)
+        behavior.pack_start(self.refresh_buttons, False, False, 0)
 
         self.autostart = Gtk.CheckButton(label="登录后自动打开" if _MACOS else "开机时挂到桌面")
         self.autostart.set_active(self.settings.autostart)
         self.autostart.connect("toggled", self._on_autostart)
-        box.pack_start(self.autostart, False, False, 0)
+        behavior.pack_start(self.autostart, False, False, 0)
 
-        sep2 = Gtk.Box()
-        sep2.get_style_context().add_class("sep")
-        box.pack_start(sep2, False, False, 2)
-
-        box.pack_start(_label("本地工具管理（可设 7 天预算 $）", "section"), False, False, 0)
-        add_tool = Gtk.Button(label="导入工具 JSON")
+        tools = section()
+        title_row = Gtk.Box(spacing=6)
+        title_row.pack_start(_label("工具", "section", expand=True), True, True, 0)
+        add_tool = Gtk.Button(label="导入 JSON")
         add_tool.get_style_context().add_class("seg")
         add_tool.set_tooltip_text("用 JSON 文件添加自定义用量来源")
         add_tool.connect("clicked", self._import_tool)
-        box.pack_start(add_tool, False, False, 0)
+        title_row.pack_end(add_tool, False, False, 0)
+        tools.pack_start(title_row, False, False, 0)
         self._tools_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        box.pack_start(self._tools_box, False, False, 0)
-
-        actions = Gtk.Box(spacing=6)
-        actions.set_margin_top(4)
-        refresh_btn = Gtk.Button(label="立即刷新")
-        refresh_btn.get_style_context().add_class("seg")
-        refresh_btn.connect("clicked", lambda *_: self.refresh(force=True))
-        back_btn = Gtk.Button(label="返回")
-        back_btn.get_style_context().add_class("seg")
-        back_btn.get_style_context().add_class("on")
-        back_btn.connect("clicked", lambda *_: self._toggle_settings(False))
-        actions.pack_start(refresh_btn, True, True, 0)
-        actions.pack_start(back_btn, True, True, 0)
-        box.pack_start(actions, False, False, 0)
+        tools.pack_start(self._tools_box, False, False, 0)
 
         scroll.add(box)
         return scroll
 
     def _segment(self, options: list[tuple[str, str]], active: str, callback) -> Gtk.Box:
-        row = Gtk.Box(spacing=4)
+        row = Gtk.Box(spacing=2)
+        row.get_style_context().add_class("segmented")
         row.set_homogeneous(True)
         for key, text in options:
             button = Gtk.Button(label=text)
@@ -1045,7 +907,10 @@ class UsageDock(Gtk.Window):
 
     def _detected_tools(self) -> list[tuple[str, str, str]]:
         """Return (id, name, mark) for all locally detected providers plus any hidden ids."""
-        seen = {snap.id: (snap.name, snap.mark) for snap in self._snaps}
+        seen = {
+            snap.id: (f"{snap.name} · {snap.account}" if snap.account else snap.name, snap.mark)
+            for snap in self._snaps
+        }
         for ident in self.settings.hidden or []:
             seen.setdefault(ident, (ident, "•"))
         return sorted(
@@ -1059,6 +924,7 @@ class UsageDock(Gtk.Window):
         self._paint_segment(self.refresh_buttons, str(self.settings.refresh_seconds))
         self.hide_empty_check.set_active(self.settings.hide_empty)
         self.autostart.set_active(self.settings.autostart)
+        self._account_panel.update_default(self._snaps_by_id.get("codex"), checking=self._fetching)
         if not self._settings_open:
             return
         tools = self._detected_tools()
@@ -1067,7 +933,10 @@ class UsageDock(Gtk.Window):
         native_quota.update(
             snap.id for snap in self._snaps if any(w.used_percent is not None for w in snap.windows)
         )
-        sig = tuple((ident, name, mark, ident not in hidden, ident in native_quota) for ident, name, mark in tools)
+        sig = tuple(
+            (ident, name, mark, ident not in hidden, ident in native_quota or ident.startswith("codex:"))
+            for ident, name, mark in tools
+        )
         if sig == self._tools_sig:
             return
         self._tools_sig = sig
@@ -1077,14 +946,20 @@ class UsageDock(Gtk.Window):
         budgets = self.settings.budgets or {}
         for ident, name, mark, shown, has_native in sig:
             row = Gtk.Box(spacing=6)
-            row.pack_start(ToolIcon(ident, mark, accent_for(ident), size=16), False, False, 0)
-            row.pack_start(_label(name, expand=True), True, True, 0)
+            row.get_style_context().add_class("tool-row")
+            tool = ident.partition(":")[0]
+            row.pack_start(ToolIcon(tool, mark, accent_for(tool), size=16), False, False, 0)
+            tool_name = _label(name, expand=True)
+            tool_name.set_tooltip_text(name)
+            row.pack_start(tool_name, True, True, 0)
             if not has_native:
                 entry = Gtk.Entry()
+                style_input(entry)
                 entry.get_style_context().add_class("budget-entry")
                 entry.set_width_chars(6)
+                entry.set_max_width_chars(7)
                 entry.set_max_length(10)
-                entry.set_placeholder_text("预算$")
+                entry.set_placeholder_text("预算 $")
                 entry.set_tooltip_text("设置 7 天预算（美元），填后显示进度条")
                 entry.set_input_purpose(Gtk.InputPurpose.NUMBER)
                 if ident in budgets:
@@ -1124,6 +999,18 @@ class UsageDock(Gtk.Window):
 
     def _usage_mode(self) -> str:
         return "used" if self.settings.usage_show_used else "left"
+
+    def _accounts_changed(self, removed_id: str | None) -> None:
+        if removed_id:
+            self._removed_accounts.add(removed_id)
+            self._snaps_by_id.pop(removed_id, None)
+            self._snaps = [snap for snap in self._snaps if snap.id != removed_id]
+            self.settings.hidden = [ident for ident in (self.settings.hidden or []) if ident != removed_id]
+            self.settings.order = [ident for ident in (self.settings.order or []) if ident != removed_id]
+            self._schedule_save()
+            self._sync_segments()
+            self._fill_cards()
+        self.refresh(force=True)
 
     def _on_mode(self, _button, key: str) -> None:
         if key == self._usage_mode():
@@ -1184,7 +1071,7 @@ class UsageDock(Gtk.Window):
         if enabled == self.settings.autostart:
             return
         try:
-            set_autostart(enabled)
+            desktop.set_autostart(enabled)
         except OSError as exc:
             button.set_active(self.settings.autostart)
             self._settings_error("无法更改自动启动设置", str(exc))
@@ -1197,7 +1084,7 @@ class UsageDock(Gtk.Window):
             transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
             buttons=Gtk.ButtonsType.CLOSE, text=title,
         )
-        dialog.get_style_context().add_class("settings-error")
+        style_dialog(dialog)
         dialog.format_secondary_text(detail)
         dialog.run()
         dialog.destroy()
@@ -1299,7 +1186,8 @@ class UsageDock(Gtk.Window):
         if gen != self._refresh_gen:
             return False
         for snap in batch:
-            self._snaps_by_id[snap.id] = snap
+            if snap.id not in self._removed_accounts:
+                self._snaps_by_id[snap.id] = snap
         self._snaps = list(self._snaps_by_id.values())
         if self._reorder is not None:
             self._pending_snaps = True
@@ -1313,8 +1201,8 @@ class UsageDock(Gtk.Window):
         if gen != self._refresh_gen:
             return False
         self._fetching = False
-        self._snaps = snaps
-        self._snaps_by_id = {snap.id: snap for snap in snaps}
+        self._snaps = [snap for snap in snaps if snap.id not in self._removed_accounts]
+        self._snaps_by_id = {snap.id: snap for snap in self._snaps}
         if self._reorder is not None:
             self._pending_snaps = True
         else:
@@ -1336,12 +1224,13 @@ class UsageDock(Gtk.Window):
 
     def _title_text(self) -> str:
         if self._settings_open:
-            return "用量 · 设置"
-        arrow = "▾" if self.settings.expanded else "▸"
-        return f"用量 {arrow}"
+            return "设置"
+        arrow = "⌄" if self.settings.expanded else "›"
+        return f"用量概览  {arrow}"
 
     def _build_frame(self) -> None:
-        top = Gtk.Box(spacing=4)
+        top = Gtk.Box(spacing=5)
+        top.get_style_context().add_class("dock-header")
         grip = Gtk.EventBox()
         grip.add_events(
             Gdk.EventMask.BUTTON_PRESS_MASK
@@ -1353,20 +1242,31 @@ class UsageDock(Gtk.Window):
         grip.connect("motion-notify-event", self._on_motion)
         self._title_widget = _label(self._title_text(), "title", expand=True)
         self._title_widget.set_tooltip_text("拖动这里移动窗口，点击展开。卡片左侧 ⋮ 可上下拖动排序")
-        grip.add(self._title_widget)
+        identity = Gtk.Box(spacing=7)
+        if badge := _app_badge():
+            identity.pack_start(badge, False, False, 0)
+        identity.pack_start(self._title_widget, True, True, 0)
+        grip.add(identity)
         top.pack_start(grip, True, True, 0)
 
+        refresh = Gtk.Button(label="↻")
+        refresh.get_style_context().add_class("flat")
+        refresh.set_tooltip_text("立即刷新用量")
+        refresh.get_accessible().set_name("立即刷新用量")
+        refresh.connect("clicked", lambda *_: self.refresh(force=True))
+        top.pack_start(refresh, False, False, 0)
         self._gear_button = Gtk.Button(label="⚙")
         self._gear_button.get_style_context().add_class("flat")
         self._gear_button.set_tooltip_text("用量设置")
+        self._gear_button.get_accessible().set_name("用量设置")
         self._gear_button.connect("clicked", self._open_settings)
         top.pack_start(self._gear_button, False, False, 0)
-        if _MACOS:
-            close = Gtk.Button(label="×")
-            close.get_style_context().add_class("flat")
-            close.set_tooltip_text("退出 OpenUsage")
-            close.connect("clicked", lambda *_: self.close())
-            top.pack_start(close, False, False, 0)
+        close = Gtk.Button(label="×")
+        close.get_style_context().add_class("flat")
+        close.set_tooltip_text("退出 OpenUsage")
+        close.get_accessible().set_name("退出 OpenUsage")
+        close.connect("clicked", lambda *_: self.close())
+        top.pack_start(close, False, False, 0)
         self.root.pack_start(top, False, False, 0)
 
         self._stack = Gtk.Stack()
@@ -1376,13 +1276,14 @@ class UsageDock(Gtk.Window):
 
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_overlay_scrolling(False)
+        scroll.set_overlay_scrolling(not _MACOS)
         scroll.set_propagate_natural_height(True)
         scroll.set_min_content_height(80)
         scroll.set_max_content_height(720)
         scroll.set_vexpand(True)
         self._scroll = scroll
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        body.set_margin_end(3)
         body.set_app_paintable(True)
         body.connect_after("draw", self._draw_drop_indicator)
         self._cards = body
@@ -1413,10 +1314,15 @@ class UsageDock(Gtk.Window):
             return
         self._settings_open = target
         ctx = self._gear_button.get_style_context()
+        control_label = "返回用量概览" if target else "用量设置"
+        self._gear_button.set_label("←" if target else "⚙")
+        self._gear_button.set_tooltip_text(control_label)
+        self._gear_button.get_accessible().set_name(control_label)
         if target:
             ctx.add_class("on")
             self._sync_segments()
             self._stack.set_visible_child_name("settings")
+            self._settings_page.get_vadjustment().set_value(0)
         else:
             ctx.remove_class("on")
             self._stack.set_visible_child_name("cards")
@@ -1427,7 +1333,7 @@ class UsageDock(Gtk.Window):
         self._toggle_settings()
 
     def _make_card(self, snap: ProviderSnapshot) -> ToolCard:
-        card = ToolCard(snap.id, accent_for(snap.id))
+        card = ToolCard(snap.id, accent_for(snap.id.partition(":")[0]))
         card.drag_handle.connect("button-press-event", self._reorder_press, snap.id)
         card.drag_handle.connect("motion-notify-event", self._reorder_motion, snap.id)
         card.drag_handle.connect("button-release-event", self._reorder_release, snap.id)
@@ -1451,14 +1357,23 @@ class UsageDock(Gtk.Window):
                 structure_changed = True
             if self._fetching and not self._snaps:
                 text = "正在读取用量…"
+            elif self._snaps_by_id.get("codex") and self._snaps_by_id["codex"].auth_status == "signed-out":
+                text = "本机 Codex 尚未登录。可在账号设置里完成登录，或添加独立账号。"
             elif self._snaps:
                 text = "当前没有可显示的用量"
             else:
-                text = "没有发现本地 AI 工具"
+                text = "请先在对应的 AI 工具中登录，或到账号设置查看本机 Codex。"
             if self._empty_label is None:
-                self._empty_label = _label(text, "muted")
-                self._cards.pack_start(self._empty_label, False, False, 0)
-                self._empty_label.show()
+                self._empty_label = _label(text, "muted", expand=True, wrap=True)
+                self._empty_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+                self._empty_panel.get_style_context().add_class("settings-section")
+                self._empty_panel.pack_start(self._empty_label, False, False, 0)
+                accounts = Gtk.Button(label="查看账号设置", halign=Gtk.Align.START)
+                accounts.get_style_context().add_class("seg")
+                accounts.connect("clicked", lambda *_: self._toggle_settings(True))
+                self._empty_panel.pack_start(accounts, False, False, 0)
+                self._cards.pack_start(self._empty_panel, False, False, 0)
+                self._empty_panel.show_all()
                 structure_changed = True
             elif self._empty_label.get_text() != text:
                 self._empty_label.set_text(text)
@@ -1466,9 +1381,9 @@ class UsageDock(Gtk.Window):
                 self._fit_height()
             return
 
-        if self._empty_label is not None:
-            self._cards.remove(self._empty_label)
-            self._empty_label.destroy()
+        if self._empty_panel is not None:
+            self._empty_panel.destroy()
+            self._empty_panel = None
             self._empty_label = None
             structure_changed = True
 
@@ -1489,9 +1404,6 @@ class UsageDock(Gtk.Window):
                 self._cards.pack_start(card, False, False, 0)
                 card.update(snap, show_used, show_all)
                 card.show_all()
-                for row in card._window_rows:
-                    if row.remain_label is not None and not row.remain_label.get_text():
-                        row.remain_label.hide()
                 structure_changed = True
             else:
                 if card.update(snap, show_used, show_all):
@@ -1793,7 +1705,7 @@ class UsageDock(Gtk.Window):
 
 def run() -> None:
     if not _MACOS:
-        install_launcher()
+        desktop.install_launcher()
     window = UsageDock()
     window.connect("destroy", Gtk.main_quit)
     window.show_all()

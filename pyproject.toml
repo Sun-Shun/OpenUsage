@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "usage-dock"
-version = "0.3.0"
+version = "0.3.4"
 description = "Always-on-top desktop usage dock for local AI coding tools, aligned with Orca's usage presentation."
 readme = "README.md"
 license = {text = "MIT"}

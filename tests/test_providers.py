@@ -73,7 +73,8 @@ class CodexParseTest(unittest.TestCase):
             f_prev_day_active.write_text(new_line + "\n", encoding="utf-8")
             os.utime(f_today_older, (1_796_266_000, 1_796_266_000))
             os.utime(f_prev_day_active, (1_796_278_000, 1_796_278_000))
-            snap = CodexProvider(home=home).read()
+            with patch("usage_dock.providers._codex_accounts.codex_executable", return_value=None):
+                snap = CodexProvider(home=home).read()
         self.assertEqual(snap.windows[0].used_percent, 37.0)
 
 
