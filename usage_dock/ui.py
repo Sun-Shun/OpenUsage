@@ -106,14 +106,17 @@ window.settings-error label { color: #f4f4f5; }
   color: #ffffff;
 }
 .dock scrollbar, .dock scrollbar trough {
-  background: #272932;
-  border-color: #272932;
+  background: transparent;
+  border: none;
 }
 .dock scrollbar slider {
-  background: #6f7788;
-  border-color: #272932;
+  min-width: 4px;
+  min-height: 24px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+  border: none;
 }
-.dock scrollbar slider:hover { background-color: #8992a5; }
+.dock scrollbar slider:hover { background-color: rgba(255, 255, 255, 0.38); }
 .drag-grip {
   padding: 2px 4px;
   border-radius: 6px;
@@ -930,10 +933,10 @@ class UsageDock(Gtk.Window):
             return False
         cr.save()
         _rounded(cr, 0, 0, width, height, 16)
-        cr.set_source_rgba(0.086, 0.086, 0.094, 0.96)
+        cr.set_source_rgba(0.106, 0.110, 0.125, 0.96)
         cr.fill()
         _rounded(cr, 0.5, 0.5, width - 1, height - 1, 15.5)
-        cr.set_source_rgba(1, 1, 1, 0.08)
+        cr.set_source_rgba(1, 1, 1, 0.10)
         cr.set_line_width(1)
         cr.stroke()
         cr.restore()
@@ -1361,12 +1364,11 @@ class UsageDock(Gtk.Window):
         self._gear_button.set_tooltip_text("用量设置")
         self._gear_button.connect("clicked", self._open_settings)
         top.pack_start(self._gear_button, False, False, 0)
-        if _MACOS:
-            close = Gtk.Button(label="×")
-            close.get_style_context().add_class("flat")
-            close.set_tooltip_text("退出 OpenUsage")
-            close.connect("clicked", lambda *_: self.close())
-            top.pack_start(close, False, False, 0)
+        close = Gtk.Button(label="×")
+        close.get_style_context().add_class("flat")
+        close.set_tooltip_text("关闭 OpenUsage")
+        close.connect("clicked", lambda *_: self.close())
+        top.pack_start(close, False, False, 0)
         self.root.pack_start(top, False, False, 0)
 
         self._stack = Gtk.Stack()
@@ -1376,7 +1378,7 @@ class UsageDock(Gtk.Window):
 
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_overlay_scrolling(False)
+        scroll.set_overlay_scrolling(True)
         scroll.set_propagate_natural_height(True)
         scroll.set_min_content_height(80)
         scroll.set_max_content_height(720)
