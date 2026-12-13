@@ -37,8 +37,8 @@ https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.10/INSTALL_FOR_AGENTS.
   <img src="assets/preview-macos.png" width="368" alt="完整卡片显示不同账号的用量和重置时间">
 </p>
 <p align="center">
-  <img src="assets/mini-grid.png" width="144" alt="四个工具排成两行两列">
-  <img src="assets/mini-row.png" width="352" alt="六个工具排成一行">
+  <img src="assets/mini-grid.png" width="128" alt="四个工具排成两行两列">
+  <img src="assets/mini-row.png" width="336" alt="六个工具排成一行">
 </p>
 
 截图使用示例数据。横条和迷你窗优先显示每个账号的总配额，其次是余量最少的配额或本地用量。

@@ -127,25 +127,12 @@ class MacControls(Gtk.Box):
         super().__init__(valign=Gtk.Align.CENTER)
         self.get_style_context().add_class("mac-controls")
         self.set_margin_end(4)
-        self.hovered = False
         for index, button in enumerate((close, settings, refresh)):
             # Keep native button activation, tooltips and accessibility names.
             button.get_child().set_no_show_all(True)
             button.get_child().hide()
-            button.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
-            button.connect("enter-notify-event", self._hover, True)
-            button.connect("leave-notify-event", self._hover, False)
             button.connect("draw", self._paint_light, index)
             self.add(button)
-        self.connect("unmap", self._clear_hover)
-
-    def _clear_hover(self, _widget):
-        self.hovered = False
-
-    def _hover(self, _button, _event, inside):
-        self.hovered = inside
-        self.queue_draw()
-        return False
 
     def _paint_light(self, button, cr, index):
         cr.save()
@@ -164,28 +151,41 @@ class MacControls(Gtk.Box):
             cr.set_line_width(1.4)
             cr.arc(0, 0, 8, 0, math.tau)
             cr.stroke()
-        if self.hovered:
-            # Center vector marks on the same origin as the circle, independent
-            # of font metrics and display scale.
-            cr.set_source_rgba(0, 0, 0, 0.66)
-            cr.set_line_cap(cairo.LINE_CAP_ROUND)
-            cr.set_line_width(1.35)
-            if index == 0:
-                for sign in (-1, 1):
-                    cr.move_to(-2.35, sign * 2.35)
-                    cr.line_to(2.35, -sign * 2.35)
-                cr.stroke()
-            elif index == 1:
-                cr.move_to(-3.1, 0)
-                cr.line_to(3.1, 0)
-                cr.stroke()
-            else:
-                for sign in (-1, 1):
-                    cr.move_to(-3 * sign, -3 * sign)
-                    cr.line_to(1.7 * sign, -3 * sign)
-                    cr.line_to(-3 * sign, 1.7 * sign)
-                    cr.close_path()
-                cr.fill()
+        # Draw on the same center as the light, independent of the system font.
+        cr.scale(0.86, 0.86)
+        cr.set_source_rgba(0, 0, 0, 0.78)
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.set_line_width(1.35)
+        if index == 0:
+            for sign in (-1, 1):
+                cr.move_to(-2.35, sign * 2.35)
+                cr.line_to(2.35, -sign * 2.35)
+            cr.stroke()
+        elif index == 1 and button.get_style_context().has_class("on"):
+            cr.move_to(3, 0)
+            cr.line_to(-3, 0)
+            cr.move_to(-0.5, -2.5)
+            cr.line_to(-3, 0)
+            cr.line_to(-0.5, 2.5)
+            cr.stroke()
+        elif index == 1:
+            # A solid gear with a transparent hub stays legible at 12 points.
+            for tooth in range(8):
+                for offset, radius in ((-0.32, 3), (-0.18, 4.25), (0.18, 4.25), (0.32, 3)):
+                    angle = tooth * math.pi / 4 + offset
+                    cr.line_to(radius * math.cos(angle), radius * math.sin(angle))
+            cr.close_path()
+            cr.new_sub_path()
+            cr.arc(0, 0, 1.55, 0, math.tau)
+            cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+            cr.fill()
+        else:
+            cr.arc(0, 0, 3.15, 0.23, math.tau - 0.57)
+            cr.move_to(2.85, -3.65)
+            cr.line_to(2.85, -1.45)
+            cr.line_to(0.65, -1.45)
+            cr.stroke()
         cr.restore()
         return True
 

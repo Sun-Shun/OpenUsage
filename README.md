@@ -37,8 +37,8 @@ Check that the dock and Settings open. Report the version, path and verification
   <img src="assets/preview-macos.png" width="368" alt="Account cards with usage and reset times">
 </p>
 <p align="center">
-  <img src="assets/mini-grid.png" width="144" alt="Four tools in a two-by-two grid">
-  <img src="assets/mini-row.png" width="352" alt="Six tools in a single row">
+  <img src="assets/mini-grid.png" width="128" alt="Four tools in a two-by-two grid">
+  <img src="assets/mini-row.png" width="336" alt="Six tools in a single row">
 </p>
 
 Screenshots use sample data. The strip and mini window show each account’s total quota first, then its most constrained limit or local usage.
