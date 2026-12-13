@@ -39,26 +39,73 @@ _lock = threading.Lock()
 _META_TTL = 600.0
 
 
+_APP_NAMES = ("Antigravity", "Antigravity IDE", "Google Antigravity", "Antigravity - Insiders")
+
+
+def _agy_executables():
+    home = Path.home()
+    binary = "agy.exe" if sys.platform == "win32" else "agy"
+    dirs = [home / ".local/bin", home / ".antigravity/bin", home / ".gemini/antigravity-cli/bin"]
+    if sys.platform == "darwin":
+        dirs.extend([Path("/opt/homebrew/bin"), Path("/usr/local/bin")])
+    elif sys.platform == "win32":
+        local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
+        dirs.extend([local / "Programs/Antigravity CLI", local / "Microsoft/WinGet/Links"])
+    else:
+        dirs.extend([Path("/usr/local/bin"), Path("/usr/bin")])
+    seen = set()
+    for candidate in [binary, *(str(folder / binary) for folder in dirs)]:
+        path = shutil.which(candidate)
+        if path and Path(path).resolve() not in seen:
+            seen.add(Path(path).resolve())
+            yield path
+
+
 def _agy_executable() -> str | None:
-    executable = shutil.which("agy")
-    if executable:
-        return executable
-    return shutil.which(str(Path.home() / ".local" / "bin" / "agy"))
+    return next(_agy_executables(), None)
+
+
+def _ide_installed(home: Path) -> bool:
+    if any((home / folder).is_dir() for folder in (
+        ".antigravity", ".antigravity-ide", ".gemini/antigravity-cli",
+        ".gemini/antigravity", ".gemini/antigravity-ide",
+    )):
+        return True
+    names = (*_APP_NAMES, "antigravity", "antigravity-ide")
+    if any(path.is_dir() for name in names for path in app_data_dirs(name)):
+        return True
+    if sys.platform == "win32":
+        local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
+        roots = [local / "Programs", local]
+        if os.environ.get("ProgramFiles"):
+            roots.append(Path(os.environ["ProgramFiles"]))
+        return any((root / name / "Antigravity.exe").is_file() for root in roots for name in names)
+    if sys.platform == "darwin":
+        return mac_app_installed(*_APP_NAMES)
+    return bool(shutil.which("antigravity") or shutil.which("antigravity-ide"))
 
 
 def _cli_usage(executable: str) -> list[UsageWindow]:
     try:
         result = subprocess.run(
             [executable, "usage", "--json"], check=True, creationflags=CLI_FLAGS, stdin=subprocess.DEVNULL,
-            text=True, encoding="utf-8", capture_output=True, timeout=10,
+            text=True, encoding="utf-8", capture_output=True, timeout=20,
             env={**os.environ, "AGY_CLI_DISABLE_AUTO_UPDATE": "1"},
         )
-        payload = json.loads(result.stdout)
+        payload = json.loads(result.stdout.strip().lstrip("\ufeff"))
     except (OSError, subprocess.SubprocessError, ValueError):
         return []
-    command = payload.get("command") if isinstance(payload, dict) else None
-    data = command.get("data") if isinstance(command, dict) and command.get("name") == "usage" else None
-    return parse_agy_summary(data) if isinstance(data, dict) else []
+    if not isinstance(payload, dict):
+        return []
+    command = payload.get("command")
+    if isinstance(command, dict) and command.get("name") in (None, "usage"):
+        payload = command
+    elif command and command != "usage":
+        return []
+    for key in ("data", "quotaSummary", "quota_summary"):
+        if isinstance(payload.get(key), dict):
+            payload = payload[key]
+    return parse_agy_summary(payload)
 
 
 def _agy_version() -> str:
@@ -176,14 +223,7 @@ class AntigravityProvider(UsageProvider):
     mark = "A"
 
     def detect(self) -> bool:
-        home = Path.home()
-        return bool(
-            _agy_executable()
-            or (home / ".gemini" / "antigravity-cli").is_dir()
-            or (home / ".gemini" / "antigravity").is_dir()
-            or any(path.is_dir() for path in app_data_dirs("antigravity"))
-            or mac_app_installed("Antigravity", "Antigravity IDE", "Google Antigravity")
-        )
+        return bool(_agy_executable() or _ide_installed(Path.home()) or spend_windows("agy"))
 
     def read(self) -> ProviderSnapshot:
         global _cache
@@ -191,8 +231,12 @@ class AntigravityProvider(UsageProvider):
             now = time.time()
             if _cache and _cache[0] == generation() and now - _cache[1] < ttl():
                 return _cache[2]
-            executable = _agy_executable()
-            windows = _cli_usage(executable) if executable else []
+            windows = []
+            executable = None
+            for executable in _agy_executables():
+                windows = _cli_usage(executable)
+                if windows:
+                    break
             if windows:
                 snap = ProviderSnapshot(
                     id=self.id, name=self.name, mark=self.mark, windows=windows,

@@ -12,14 +12,14 @@ An always-on-top, lightweight desktop usage dock for local AI coding tools on Li
 
 The icon draws on the Chinese wish **日日有余** (*rì rì yǒu yú*), “may you have something left over every day.” Fish (鱼) and surplus (余) share the same sound. The golden arc above the koi traces both a bent fishing rod and a quota meter. Its open ends leave a little room, just like the allowance you want to keep for later.
 
-[Download v0.3.6](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.6) · [Installation guide for AI agents](INSTALL_FOR_AGENTS.md)
+[Download v0.3.7](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.7) · [Installation guide for AI agents](INSTALL_FOR_AGENTS.md)
 
 ## Features
 
-- **Themes** — Choose Apricot, Jade, Sky, Iris or Rose in Settings. Your choice is saved automatically.
+- **Themes** — Choose Apricot, Jade, Sky, Iris, Rose or Porcelain in Settings. Background transparency defaults to 15%. Choose 0%, 15%, 30% or 45% without dimming text or icons. Controls sit on the left on macOS and on the right on Linux and Windows.
 
 - **Unified Meters & Threshold Colors**: Choose **已用** (Used) or **剩余** (Remaining) in Settings. Bar fill follows your choice and colors reflect consumption (`<80%` theme color, `80%–89%` yellow, `>=90%` red).
-- **Title bar** — Click once for a single strip at the current width. Double-click for a narrow list. Click either summary to restore the window. Each account shows its total quota when available, otherwise its tightest limit or local usage. Scroll to see overflow. Choose Compact or Detailed in Settings.
+- **Title bar** — Click once for a single strip at the current width. Double-click for a grid of quota rings that fits the visible accounts. Drag its lower-right corner or use Settings → Display → Mini size to scale it from 75% to 200%. Double-click that corner or choose Auto to reset. Click either summary to restore the window. Each account shows its total quota when available, otherwise its tightest limit or local usage. Scroll to see overflow. Choose Compact or Detailed in Settings.
 - **Multiple accounts**: In **Settings → Accounts → Add extra account**, add a named Codex account through the official browser login or register an existing Claude Code `CLAUDE_CONFIG_DIR`. Additional Codex cards show live quota. Claude Code cards reflect each directory’s login status and local history. They show a quota when a local record includes one. Removing a Claude Code profile from the panel leaves its files and login in place.
 - **Auto-Discovery of Local AI Tools**: Automatically scans `usage_dock/providers/*.py` and `~/.config/usage-dock/providers/*.py` on refresh. Tools without usage data are hidden by default. Manage detected tools in Settings.
 - **Custom 7-Day Budgets**: For pay-as-you-go / spend-based tools (like Claude, Gemini, Cline, Aider), set an optional USD budget in Settings to render a percentage progress bar alongside cost & token counts.
@@ -41,7 +41,7 @@ Open **Settings → Language** to switch between 中文 and English. Changes app
 
 ### Windows x64
 
-Extract the entire `OpenUsage-0.3.6-Windows-x64.zip` archive to a permanent folder and start `OpenUsage.exe`. Keep the adjacent `runtime` and application files together. Python and GTK are included. Windows editor profiles are read from `%APPDATA%`. Enable **Open at login** in Settings to launch automatically for your Windows user. To print usage in PowerShell, run `.\runtime\bin\python.exe main.py --dump` in the extracted folder.
+Extract the entire `OpenUsage-0.3.7-Windows-x64.zip` archive to a permanent folder and start `OpenUsage.exe`. Keep the adjacent `runtime` and application files together. Python and GTK are included. Windows editor profiles are read from `%APPDATA%`. Enable **Open at login** in Settings to launch automatically for your Windows user. To print usage in PowerShell, run `.\runtime\bin\python.exe main.py --dump` in the extracted folder.
 
 ### Linux
 

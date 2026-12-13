@@ -174,11 +174,21 @@ def _account_group(ident: str) -> str:
     return provider if provider in {"codex", "claude"} else ident
 
 
+def mini_layout(count: int, scale: int) -> tuple[int, int]:
+    """Column count and ring diameter for the visible accounts."""
+    columns = 1 if count <= 1 else 2 if count in (2, 4) else 3 if count <= 9 else 4
+    base = 40 if count <= 1 or count > 9 else 44 if count > 4 else 48
+    return columns, 2 * round(base * scale / 200)
+
+
+def summary_window(snap: ProviderSnapshot) -> UsageWindow | None:
+    """Use the same quota for the ring, its percentage and the strip."""
+    return next((w for w in snap.windows if w.key == "total" and w.used_percent is not None), None) or snap.tightest()
+
+
 def summary_value(snap: ProviderSnapshot, show_used: bool) -> tuple[str, str, str]:
     """One value per account. Independent quota periods cannot be added."""
-    window = next((w for w in snap.windows if w.key == "total" and w.used_percent is not None), None)
-    if window is None:
-        window = snap.tightest()
+    window = summary_window(snap)
     if window and window.used_percent is not None:
         value = f"{shown_percent(window.used_percent, show_used)}%"
         mode = tr("已用") if show_used else tr("剩余")
@@ -205,6 +215,26 @@ def chip_label(window: UsageWindow, show_used: bool) -> str:
         return window.detail or window.label
     percent = shown_percent(window.used_percent, show_used)
     return f"{percent}% {window.label}"
+
+
+def card_windows(snap: ProviderSnapshot, show_all: bool) -> list[UsageWindow]:
+    """Keep both Codex periods visible without changing the collapsed summary."""
+    if snap.id.partition(":")[0] == "codex":
+        periods = {w.label: w for w in snap.windows if w.label in ("5h", "wk")}
+        if periods:
+            rows = []
+            for label in ("5h", "wk"):
+                if label in periods:
+                    rows.append(periods[label])
+                elif (snap.plan or "").casefold() == "plus":
+                    rows.append(UsageWindow("missing-" + label, label, detail=tr("未返回")))
+            if show_all:
+                rows.extend(w for w in snap.windows if w.label not in periods)
+            return rows
+    if show_all:
+        return snap.windows
+    headline = snap.tightest()
+    return [headline] if headline else []
 
 
 def window_from_limit(node: object, key: str, fallback: str) -> UsageWindow | None:
@@ -235,9 +265,11 @@ def window_from_limit(node: object, key: str, fallback: str) -> UsageWindow | No
         minutes_f = float(minutes) if minutes is not None else None
     except (TypeError, ValueError):
         minutes_f = None
+    label = label_for_minutes(minutes_f, fallback)
+    # A weekly-only account can report its week in the primary slot.
     return UsageWindow(
-        key=key,
-        label=label_for_minutes(minutes_f, fallback),
+        key={"5h": "session", "wk": "weekly", "30d": "monthly"}.get(label, key),
+        label=label,
         used_percent=used_f,
         resets_at=resets_f,
     )

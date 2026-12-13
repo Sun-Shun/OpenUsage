@@ -9,8 +9,10 @@ from usage_dock.present import (
     format_remaining,
     has_usage,
     label_for_minutes,
+    mini_layout,
     shown_percent,
     summary_value,
+    summary_window,
     tone,
     windows_from_rate_limits,
 )
@@ -26,6 +28,29 @@ class PresentTest(unittest.TestCase):
         self.assertEqual(summary_value(snap, False), ("70%", "总 剩余 70%", "green"))
         snap.windows.pop()
         self.assertEqual(summary_value(snap, True), ("86%", "API 已用 86%", "yellow"))
+
+    def test_mini_layout_adapts_to_count_and_scale(self):
+        for count, columns in [(0, 1), (1, 1), (2, 2), (3, 3), (4, 2), (5, 3), (9, 3), (10, 4)]:
+            with self.subTest(count=count):
+                cols, size = mini_layout(count, 100)
+                self.assertEqual(cols, columns)
+                self.assertEqual(mini_layout(count, 200), (columns, size * 2))
+                self.assertLess(mini_layout(count, 75)[1], size)
+
+    def test_ring_and_summary_agree_for_both_modes(self):
+        snap = ProviderSnapshot("cursor", "Cursor", "C", windows=[
+            UsageWindow("api", "API", 98), UsageWindow("total", "Total", 22.7),
+        ])
+        all_windows = snap.windows
+        for used in (False, True):
+            for windows in (all_windows, all_windows[:1]):
+                snap.windows = windows
+                quota = summary_window(snap)
+                value, _, color = summary_value(snap, used)
+                self.assertEqual(value, f"{fill_fraction(quota.used_percent, used):.0%}")
+                self.assertEqual(color, tone(quota.used_percent))
+        snap.windows.clear()
+        self.assertIsNone(summary_window(snap))
 
     def test_summary_keeps_local_usage_units(self):
         snap = ProviderSnapshot("claude", "Claude", "C", windows=[

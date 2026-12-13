@@ -1,0 +1,43 @@
+name: Verify Windows package
+on:
+  workflow_dispatch:
+    inputs:
+      asset_id:
+        description: Numeric ID of the Windows x64 ZIP in this repository
+        type: string
+        required: true
+      sha256:
+        description: Expected SHA-256 of the ZIP
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and verify portable ZIP
+        shell: pwsh
+        env:
+          ASSET: ${{ inputs.asset_id }}
+          HASH: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:ASSET -notmatch '^\d+$' -or $env:HASH -notmatch '^[0-9a-f]{64}$') { throw "Invalid asset or digest" }
+          $url = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$env:ASSET"
+          Invoke-WebRequest $url -Headers @{Authorization="Bearer $env:GH_TOKEN"; Accept="application/octet-stream"} -OutFile app.zip
+          if ((Get-FileHash app.zip).Hash -ne $env:HASH) { throw "ZIP checksum mismatch" }
+          Expand-Archive app.zip -DestinationPath 'portable test'
+      - name: Test launcher and packaged GTK interface
+        shell: pwsh
+        run: |
+          Copy-Item tests/windows_package.py 'portable test/OpenUsage/'
+          Set-Location 'portable test/OpenUsage'
+          & .\runtime\bin\python.exe -E -s windows_package.py
+          if ($LASTEXITCODE) { throw "Windows smoke test failed" }

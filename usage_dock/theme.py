@@ -18,33 +18,72 @@ def rounded_rect(cr, x, y, width, height, radius) -> None:
     cr.close_path()
 
 
-def stylesheet(accent: str) -> bytes:
-    return f"@define-color accent {accent};".encode("ascii") + CSS
+def stylesheet(accent: str, *, light: bool = False) -> bytes:
+    colors = LIGHT if light else f"@define-color accent {accent};".encode("ascii") + DARK
+    return colors + CSS
 
 
-CSS = b"""
-@define-color surface #262930;
-@define-color panel #34373e;
-@define-color input #1c1f25;
-@define-color border #50535b;
-@define-color text #faf6ef;
-@define-color secondary #d2cdc7;
+DARK = b"""
+@define-color surface mix(#1c2029, @accent, 0.085);
+@define-color panel mix(#242832, @accent, 0.13);
+@define-color input mix(#11141c, @accent, 0.055);
+@define-color border mix(#343945, @accent, 0.22);
+@define-color text mix(#ffffff, @accent, 0.06);
+@define-color secondary mix(#bfc4ce, @accent, 0.21);
 @define-color subtle #bbb6b1;
 @define-color wash mix(@input, @accent, 0.26);
 @define-color highlight mix(@accent, #ffffff, 0.54);
-@define-color sky mix(#1c2029, @accent, 0.08);
+@define-color sky mix(#181c26, @accent, 0.115);
+@define-color floor_bg mix(#10131a, @accent, 0.035);
+@define-color glass mix(#1c222d, @accent, 0.23);
+@define-color divider mix(@surface, @accent, 0.13);
 @define-color accent_ink #191c24;
 
+@define-color normal_value mix(@accent, #ffffff, 0.20);
+@define-color warning #ffdb80;
+@define-color critical #ff978e;
+@define-color card_edge #42444a;
+@define-color card_base #24272e;
+@define-color swatch_edge transparent;
+"""
+
+LIGHT = b"""
+@define-color surface #ffffff;
+@define-color panel #f4f5f7;
+@define-color input #edf0f4;
+@define-color border #c3c8d0;
+@define-color text #1d232e;
+@define-color secondary #485260;
+@define-color subtle #636c78;
+@define-color accent #ac470e;
+@define-color wash #ffe6d4;
+@define-color highlight #803309;
+@define-color sky #ffffff;
+@define-color floor_bg #f4f5f8;
+@define-color glass #fffbf5;
+@define-color divider #dadfe5;
+@define-color accent_ink #ffffff;
+@define-color normal_value #913903;
+@define-color warning #855700;
+@define-color critical #ad2135;
+@define-color card_edge #cdd2d9;
+@define-color card_base #ffffff;
+@define-color swatch_edge #a5acb6;
+"""
+
+CSS = b"""
 window.usage-window, window.usage-window.background { background: transparent; }
 .dock { padding: 10px 10px 7px; }
+.dock.rings { padding: 9px 10px; }
+.dock label.ring-mode { font-size: 11px; font-weight: 600; color: @secondary; }
 .dock-header { padding: 2px 1px 2px 3px; }
 .dock label, .dialog-surface label, .account-popover label { color: @text; text-shadow: none; }
 .dock label.muted, .dock label.sub, .dock label.account-name, .dock label.reset,
 .dialog-surface label.help, .account-popover label.help { color: @secondary; }
 .dock label.sub, .dock label.account-name, .dock label.reset { font-size: 11px; }
-.dock label.green { color: mix(@accent, #ffffff, 0.20); }
-.dock label.yellow { color: #f4d177; }
-.dock label.red, .dialog-surface label.error { color: #ff9186; }
+.dock label.green { color: @normal_value; }
+.dock label.yellow { color: @warning; }
+.dock label.red, .dialog-surface label.error { color: @critical; }
 .dock label.title { font-weight: 700; font-size: 16px; }
 .dock label.tool-name { font-weight: 700; font-size: 14px; }
 .dock label.quota-window { font-size: 12px; }
@@ -60,7 +99,7 @@ window.usage-window, window.usage-window.background { background: transparent; }
 .dock .settings-page, .dock .settings-page viewport { background: transparent; }
 .settings-section {
   background: @surface;
-  border: 1px solid #3c4149;
+  border: 1px solid @divider;
   border-radius: 11px;
   padding: 10px;
 }
@@ -68,15 +107,19 @@ window.usage-window, window.usage-window.background { background: transparent; }
 .dock label.field-label { color: @secondary; font-size: 12px; }
 .settings-section .segmented {
   background: @input;
-  border: 1px solid #454852;
+  border: 1px solid @border;
   border-radius: 8px;
   padding: 2px;
 }
 .settings-section .settings-row { padding: 2px 0; }
 .settings-section .account-row, .settings-section .tool-row {
-  border-top: 1px solid #3c4149;
+  border-top: 1px solid @divider;
   padding: 5px 0 1px;
 }
+.dock scale { min-width: 44px; padding: 4px 7px; }
+.dock scale trough { background: @border; min-height: 4px; border: none; }
+.dock scale highlight { background: @accent; border: none; }
+.dock scale slider { background: @accent; min-width: 12px; min-height: 12px; border: 1px solid @surface; }
 .dock checkbutton { padding: 3px 0; }
 .dock checkbutton label { font-size: 12px; color: @secondary; }
 .dock checkbutton check {
@@ -92,10 +135,10 @@ window.usage-window, window.usage-window.background { background: transparent; }
 
 .dock scrollbar { background: transparent; }
 .dock scrollbar trough { background: transparent; border-radius: 6px; }
-.dock scrollbar slider { background: rgba(190, 181, 174, 0.55); border: none; border-radius: 5px; min-width: 4px; min-height: 24px; }
-.dock scrollbar slider:hover { background: #c2b6ad; }
+.dock scrollbar slider { background: alpha(@secondary, 0.55); border: none; border-radius: 5px; min-width: 4px; min-height: 24px; }
+.dock scrollbar slider:hover { background: @secondary; }
 .dock .drag-grip { padding: 2px 2px; border-radius: 5px; }
-.dock .drag-grip:hover { background: #464147; }
+.dock .drag-grip:hover { background: @panel; }
 
 .dock button.flat, .dock button.seg, .dock button.pill, .dialog-surface button, .account-popover button {
   color: @text;
@@ -115,6 +158,12 @@ window.usage-window, window.usage-window.background { background: transparent; }
 }
 .dock button.flat { min-width: 20px; padding: 2px 5px; background: transparent; border-color: transparent; }
 .dock-header button.flat label { font-size: 15px; }
+.dock .mac-controls button.flat {
+  min-width: 20px; min-height: 22px;
+  padding: 0; border: none; background: transparent; box-shadow: none;
+}
+.dock .segmented button.swatch label { text-shadow: 0 0 2px @swatch_edge; }
+.dock .segmented button.swatch { padding: 2px 3px; }
 .dock .card-dismiss { padding: 0 4px; }
 .dock .card-dismiss label { color: @secondary; }
 .dock button:hover, .dialog-surface button:hover, .account-popover button:hover { background: mix(@panel, @accent, 0.14); }
@@ -151,7 +200,7 @@ window.usage-window, window.usage-window.background { background: transparent; }
 }
 .dialog-surface entry { font-size: 14px; }
 .dock entry.budget-entry { min-height: 18px; padding: 2px 5px; font-size: 12px; }
-.dialog-surface entry selection, .dock entry.budget-entry selection { background: @wash; color: #ffffff; }
+.dialog-surface entry selection, .dock entry.budget-entry selection { background: @wash; color: @text; }
 .dialog-surface entry:focus, .dock entry.budget-entry:focus { border-color: @accent; }
 .dialog-surface .dialog-actions { margin-top: 6px; }
 .dialog-surface button { min-height: 26px; padding: 5px 12px; }
@@ -161,8 +210,8 @@ window.usage-window, window.usage-window.background { background: transparent; }
 .dock button.primary:focus, .dialog-surface button.primary:focus { outline-color: @accent_ink; }
 .dialog-surface button.primary:disabled { background: @panel; border-color: @border; }
 .dialog-surface button.primary:disabled label { color: @subtle; }
-.dialog-surface button.danger { background: #532937; border-color: #ac6778; }
-.dialog-surface button.danger:hover { background: #6b3347; }
+.dialog-surface button.danger { background: mix(@surface, @critical, 0.14); border-color: @critical; }
+.dialog-surface button.danger:hover { background: mix(@surface, @critical, 0.24); }
 
 popover.account-popover, popover.account-popover.background {
   background: @surface;
@@ -195,5 +244,5 @@ def style_dialog(dialog) -> None:
 def style_input(entry: Gtk.Entry) -> None:
     # GTK3 entries resolve their placeholder using a named color on the widget.
     provider = Gtk.CssProvider()
-    provider.load_from_data(b"@define-color placeholder_text_color #bbb6b1;")
+    provider.load_from_data(b"@define-color placeholder_text_color @subtle;")
     entry.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)

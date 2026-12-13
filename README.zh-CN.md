@@ -12,16 +12,16 @@
 
 「鱼」与「余」同音。杏橙色的锦鲤向上游，寓意**日日有余**。上方的金色弧线既像微微弯起的鱼竿，也像记录用量的刻度。弧线留了一道开口，寄托着一个朴素的心愿——忙完一天，仍有余量。
 
-[下载 v0.3.6](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.6) · [给 AI Agent 的安装指南](INSTALL_FOR_AGENTS.md)
+[下载 v0.3.7](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.7) · [给 AI Agent 的安装指南](INSTALL_FOR_AGENTS.md)
 
-可以直接告诉 Agent 「请阅读 https://github.com/Sun-Shun/OpenUsage/blob/v0.3.6/INSTALL_FOR_AGENTS.md ，按我的系统安装 OpenUsage，校验下载文件并确认能否启动。」
+可以直接告诉 Agent 「请阅读 https://github.com/Sun-Shun/OpenUsage/blob/v0.3.7/INSTALL_FOR_AGENTS.md ，按我的系统安装 OpenUsage，校验下载文件并确认能否启动。」
 
 ## 特性
 
-- **主题配色**　在设置里选择杏橙、青玉、雾蓝、藤紫或蔷薇，切换后自动保存。
+- **主题配色**　在设置里选择杏橙、青玉、雾蓝、藤紫、蔷薇或瓷白。背景透明度可选 0%、15%（默认）、30% 或 45%，文字和图标保持清晰。窗口按钮在 macOS 左上角，Linux 和 Windows 右上角。
 
 - **统一进度条与配色**。在设置里选择「已用」或「剩余」，数字和条长会一起切换。颜色按消耗计算（`<80%` 主题色、`80%–89%` 黄色、`>=90%` 红色）。
-- **标题栏操作**　单击收为与原窗口等宽的横条，双击收为窄小列表。单击任一摘要可还原。每个账号优先显示总配额，其次显示余量最少的配额或本地用量。横条放不下时可滚动查看。在设置中选择紧凑或详细模式。
+- **标题栏操作**　单击收为与原窗口等宽的横条，双击收为迷你额度圆环，窗口随可见工具和账号数量自动调整。拖动迷你窗右下角或在「设置 → 显示设置 → 迷你窗大小」中调整缩放（75% 至 200%）。双击右下角或点「自动」恢复默认比例。单击任一摘要可还原。每个账号优先显示总配额，其次显示余量最少的配额或本地用量。横条放不下时可滚动查看。在设置中选择紧凑或详细模式。
 - **多账号显示**。在「设置 → 账号 → 添加额外账号」可以通过浏览器登录 Codex，或添加已配置的 Claude Code 目录（`CLAUDE_CONFIG_DIR`）。Codex 卡片显示实时配额，Claude Code 卡片显示各配置的登录状态和本地会话用量，有本地配额快照时也会显示。移除 Claude Code 卡片会保留原配置和登录。
 - **自动识别本地工具**。刷新时扫描内置和 `~/.config/usage-dock/providers/` 中的工具。暂无用量的工具默认隐藏，可在设置中管理各工具的显示状态。
 - **自定义 7 天预算进度条**：对于按量计费、没有固定套餐配额的工具（如 Claude、Gemini、Cline、Aider 等），可在设置页直接填写美元预算（`预算$`），自动按「已花费用 / 预算」显示进度条。
@@ -43,7 +43,7 @@
 
 ### Windows x64
 
-将 `OpenUsage-0.3.6-Windows-x64.zip` 完整解压到固定目录，双击 `OpenUsage.exe`。程序自带 Python 和 GTK，请保留同目录的 `runtime` 和应用文件。编辑器配置从 `%APPDATA%` 读取，可在设置里勾选「登录后自动打开」。如需查看命令行摘要，在解压目录打开 PowerShell 并运行 `.\runtime\bin\python.exe main.py --dump`。
+将 `OpenUsage-0.3.7-Windows-x64.zip` 完整解压到固定目录，双击 `OpenUsage.exe`。程序自带 Python 和 GTK，请保留同目录的 `runtime` 和应用文件。编辑器配置从 `%APPDATA%` 读取，可在设置里勾选「登录后自动打开」。如需查看命令行摘要，在解压目录打开 PowerShell 并运行 `.\runtime\bin\python.exe main.py --dump`。
 
 ### Linux
 

@@ -9,12 +9,17 @@ from pathlib import Path
 
 # Stable settings key, localized name and accent.
 PALETTES = {
-    "apricot": ("杏橙", "#edaa7b"),
-    "jade": ("青玉", "#83d7bd"),
-    "sky": ("雾蓝", "#90bef4"),
-    "iris": ("藤紫", "#bca7ee"),
-    "rose": ("蔷薇", "#eca5bf"),
+    "apricot": ("杏橙", "#ffb27a"),
+    "jade": ("青玉", "#85dfc2"),
+    "sky": ("雾蓝", "#92caff"),
+    "iris": ("藤紫", "#c5afff"),
+    "rose": ("蔷薇", "#f7a9c6"),
+    "white": ("瓷白", "#ffffff"),
 }
+
+
+MINI_SCALE_MIN, MINI_SCALE_MAX = 75, 200
+TRANSPARENCY_LEVELS = (0, 15, 30, 45)
 
 
 def config_dir() -> Path:
@@ -46,8 +51,14 @@ class Settings:
     budgets: dict[str, float] | None = None
     language: str = "zh"
     palette: str = "apricot"
+    transparency: int = 15
+    mini_scale: int = 100
 
     def __post_init__(self) -> None:
+        if type(self.mini_scale) is not int or not MINI_SCALE_MIN <= self.mini_scale <= MINI_SCALE_MAX:
+            self.mini_scale = 100
+        if type(self.transparency) is not int or self.transparency not in TRANSPARENCY_LEVELS:
+            self.transparency = 15
         if not isinstance(self.palette, str) or self.palette not in PALETTES:
             self.palette = "apricot"
         if self.language not in ("zh", "en"):

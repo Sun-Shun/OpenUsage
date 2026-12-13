@@ -6,9 +6,17 @@ from .model import ProviderSnapshot
 
 _language = "zh"
 _ENGLISH = {
+    "迷你窗大小": "Mini size",
+    "自动": "Auto",
+    "拖动右下角缩放，双击恢复自动大小": "Drag the lower-right corner to resize. Double-click it to reset.",
+
+    "未返回": "Not reported",
     "次": "×",
     "项": "×",
     "主题": "Theme",
+    "瓷白": "Porcelain",
+    "透明度": "Transparency",
+    "只调整背景，0% 为不透明": "Background only. 0% is opaque.",
     "杏橙": "Apricot",
     "青玉": "Jade",
     "雾蓝": "Sky",

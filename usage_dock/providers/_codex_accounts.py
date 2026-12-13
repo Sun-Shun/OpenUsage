@@ -20,6 +20,7 @@ from ..cache import generation, ttl
 from ..model import ProviderSnapshot
 from ..present import windows_from_rate_limits
 from ..settings import config_dir
+from ._app_data import desktop_cli
 from .base import UsageProvider
 
 _METADATA = "openusage-profile.json"
@@ -41,13 +42,13 @@ class CodexAccount:
 
 
 def codex_executable() -> str | None:
+    executable = desktop_cli("codex")
+    if executable or os.name == "nt":
+        return executable
     local = Path.home()
-    if os.name == "nt":
-        roaming = Path(os.environ.get("APPDATA") or local / "AppData/Roaming")
-        return shutil.which("codex") or shutil.which(str(roaming / "npm/codex.cmd"))
     bundled = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
     for candidate in (
-        "codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex", str(local / ".local/bin/codex"),
+        "/Applications/Codex.app/Contents/Resources/codex", str(local / "Applications/Codex.app/Contents/Resources/codex"),
         f"/Applications/ChatGPT.app/{bundled}", str(local / "Applications/ChatGPT.app" / bundled),
     ):
         if executable := shutil.which(candidate):
@@ -166,7 +167,7 @@ def _server(home: Path, cancel: threading.Event | None = None, *, isolated: bool
     ) as process:
         server = _Server(process, cancel or threading.Event())
         try:
-            server.call("initialize", {"clientInfo": {"name": "openusage", "title": "OpenUsage", "version": "0.3.6"}})
+            server.call("initialize", {"clientInfo": {"name": "openusage", "title": "OpenUsage", "version": "0.3.7"}})
             server.send({"method": "initialized"})
             yield server
         finally:
@@ -233,17 +234,25 @@ def _limits_snapshot(account: CodexAccount, account_data: dict, limits: dict) ->
     primary = limits.get("rateLimits")
     buckets = limits.get("rateLimitsByLimitId")
     buckets = buckets if isinstance(buckets, dict) else {}
-    windows = windows_from_rate_limits(buckets.get("codex") or primary or {})
-    primary_id = primary.get("limitId") if isinstance(primary, dict) else None
+    primary = primary if isinstance(primary, dict) else {}
+    primary_id = primary.get("limitId")
+    core_id = "codex" if isinstance(buckets.get("codex"), dict) else primary_id
+    core = buckets.get(core_id)
+    core = core if isinstance(core, dict) else {}
+    windows = windows_from_rate_limits(core)
+    # Only combine periods from the same response and quota pool.
+    if primary_id in (None, core_id):
+        seen = {w.key for w in windows}
+        windows.extend(w for w in windows_from_rate_limits(primary) if w.key not in seen)
     for key, bucket in buckets.items():
-        if key == "codex" or (not buckets.get("codex") and key == primary_id) or not isinstance(bucket, dict):
+        if key == core_id or not isinstance(bucket, dict):
             continue
         label = bucket.get("limitName") or key
         windows.extend(
             replace(window, key=f"{key}:{window.key}", label=f"{label} {window.label}")
             for window in windows_from_rate_limits(bucket)
         )
-    plan = account_data.get("planType")
+    plan = account_data.get("planType") or core.get("planType") or primary.get("planType")
     return ProviderSnapshot(
         account.id, "Codex", "⚙", plan=plan.title() if isinstance(plan, str) else None,
         windows=windows, source="Codex App Server · 账户配额", account=account.label,

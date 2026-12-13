@@ -117,16 +117,20 @@ def _iso_to_unix(value: object) -> float | None:
 def parse_agy_summary(payload: dict) -> list[UsageWindow]:
     """Turn agy /usage buckets into consumption percents. Remaining 0.5 is 50% used."""
     found: dict[str, dict] = {}
-    for group in payload.get("groups") or []:
-        if not isinstance(group, dict):
+    groups = payload.get("groups")
+    for group in [payload, *(groups if isinstance(groups, list) else [])]:
+        if not isinstance(group, dict) or not isinstance(group.get("buckets"), list):
             continue
-        for bucket in group.get("buckets") or []:
+        for bucket in group["buckets"]:
             if isinstance(bucket, dict):
-                bucket_id = bucket.get("id") or bucket.get("bucketId")
+                bucket_id = bucket.get("id") or bucket.get("bucketId") or bucket.get("bucket_id")
                 if isinstance(bucket_id, str):
-                    found[bucket_id] = bucket
+                    found[bucket_id.lower().replace("_", "-")] = bucket
     windows: list[UsageWindow] = []
-    for bucket_id, key, label in _AGY_BUCKETS:
+    known = {ident for ident, _, _ in _AGY_BUCKETS}
+    extra = [(ident, ident, ident.replace("-weekly", " wk").replace("-5h", " 5h"))
+             for ident in found if ident not in known and ident.endswith(("-5h", "-weekly"))]
+    for bucket_id, key, label in (*_AGY_BUCKETS, *extra):
         bucket = found.get(bucket_id)
         if not bucket:
             continue

@@ -3,10 +3,24 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from pathlib import Path
 
 _EDITORS = ("Code", "Cursor", "VSCodium", "Windsurf", "Code - Insiders")
+
+
+def desktop_cli(name: str) -> str | None:
+    """GUI sessions do not always inherit the shell's per-user PATH."""
+    home = Path.home()
+    candidates = [name, str(home / ".local/bin" / name)]
+    if sys.platform == "win32":
+        roaming = Path(os.environ.get("APPDATA") or home / "AppData/Roaming")
+        local = Path(os.environ.get("LOCALAPPDATA") or home / "AppData/Local")
+        candidates.extend([str(roaming / "npm" / f"{name}.cmd"), str(local / "Microsoft/WinGet/Links" / f"{name}.exe")])
+    else:
+        candidates.extend([f"/opt/homebrew/bin/{name}", f"/usr/local/bin/{name}", str(home / ".npm-global/bin" / name)])
+    return next((path for candidate in candidates if (path := shutil.which(candidate))), None)
 
 
 def app_data_dirs(app: str, home: Path | None = None) -> tuple[Path, ...]:
@@ -17,6 +31,9 @@ def app_data_dirs(app: str, home: Path | None = None) -> tuple[Path, ...]:
         return roaming / app, linux
     if sys.platform == "darwin":
         return root / "Library" / "Application Support" / app, linux
+    config = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+    if home is None and config.is_absolute() and config / app != linux:
+        return config / app, linux
     return (linux,)
 
 

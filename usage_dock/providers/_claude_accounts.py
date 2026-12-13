@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import time
@@ -17,6 +16,7 @@ from ..cache import generation, ttl
 from ..platform_io import CLI_FLAGS
 from ..model import ProviderSnapshot
 from ..settings import config_dir
+from ._app_data import desktop_cli
 from .base import UsageProvider
 from .claude import ClaudeProvider
 
@@ -87,7 +87,7 @@ def remove_claude_account(account: ClaudeAccount) -> None:
 
 
 def _claude_status(home: Path) -> dict | None:
-    executable = shutil.which("claude")
+    executable = desktop_cli("claude")
     if not executable:
         return None
     env = {key: value for key, value in os.environ.items() if not key.startswith(("ANTHROPIC_", "CLAUDE_CODE_USE_"))}
