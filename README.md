@@ -12,7 +12,7 @@ An always-on-top, lightweight desktop usage dock for local AI coding tools on Li
 
 The icon draws on the Chinese wish **日日有余** (*rì rì yǒu yú*), “may you have something left over every day.” Fish (鱼) and surplus (余) share the same sound. The golden arc above the koi traces both a bent fishing rod and a quota meter. Its open ends leave a little room, just like the allowance you want to keep for later.
 
-[Download v0.3.5](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.5) · [Installation guide for AI agents](INSTALL_FOR_AGENTS.md)
+[Download v0.3.6](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.6) · [Installation guide for AI agents](INSTALL_FOR_AGENTS.md)
 
 ## Features
 
@@ -41,7 +41,7 @@ Open **Settings → Language** to switch between 中文 and English. Changes app
 
 ### Windows x64
 
-Extract the entire `OpenUsage-0.3.5-Windows-x64.zip` archive to a permanent folder and start `OpenUsage.exe`. Keep the adjacent `runtime` and application files together. Python and GTK are included. Windows editor profiles are read from `%APPDATA%`. Enable **Open at login** in Settings to launch automatically for your Windows user. To print usage in PowerShell, run `.\runtime\bin\python.exe main.py --dump` in the extracted folder.
+Extract the entire `OpenUsage-0.3.6-Windows-x64.zip` archive to a permanent folder and start `OpenUsage.exe`. Keep the adjacent `runtime` and application files together. Python and GTK are included. Windows editor profiles are read from `%APPDATA%`. Enable **Open at login** in Settings to launch automatically for your Windows user. To print usage in PowerShell, run `.\runtime\bin\python.exe main.py --dump` in the extracted folder.
 
 ### Linux
 

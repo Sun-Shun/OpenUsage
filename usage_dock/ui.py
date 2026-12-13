@@ -17,7 +17,7 @@ gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango
 
 from .accounts_ui import AccountPanel
-from .assets import APP_ICON
+from .assets import APP_ICON, APP_MARK
 from .cache import invalidate, set_ttl
 from .i18n import localized_snapshot, set_language, tr
 from .model import ProviderSnapshot, UsageWindow
@@ -91,7 +91,7 @@ def _window_width(width: int) -> int:
 
 def _app_badge() -> Gtk.Image | None:
     try:
-        icon = cairo.ImageSurface.create_from_png(str(APP_ICON))
+        icon = cairo.ImageSurface.create_from_png(str(APP_MARK))
     except (cairo.Error, OSError):
         return None
     size = 56
