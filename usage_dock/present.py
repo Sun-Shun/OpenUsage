@@ -174,11 +174,44 @@ def _account_group(ident: str) -> str:
     return provider if provider in {"codex", "claude"} else ident
 
 
-def mini_layout(count: int, scale: int) -> tuple[int, int]:
-    """Column count and ring diameter for the visible accounts."""
-    columns = 1 if count <= 1 else 2 if count in (2, 4) else 3 if count <= 9 else 4
+def mini_layout(count: int, scale: int, columns: int = 0) -> tuple[int, int]:
+    """A manual column preference survives changes in the number of accounts."""
+    auto = 1 if count <= 1 else 2 if count in (2, 4) else 3 if count <= 9 else 4
+    if not columns:
+        columns = round(auto * scale / 100)
+        if scale <= 80 and auto > 1:
+            columns = min(auto - 1, columns)
+    columns = min(max(1, count), max(1, columns))
     base = 40 if count <= 1 or count > 9 else 44 if count > 4 else 48
     return columns, 2 * round(base * scale / 200)
+
+
+def resized_columns(count: int, columns: int, diameter: int, dx: float, dy: float) -> int:
+    """Snap a horizontal or vertical drag to the nearest complete grid."""
+    if abs(dx) >= abs(dy):
+        target = columns + round(dx / (diameter + 10))
+    else:
+        rows = max(1, math.ceil(count / columns) + round(dy / (diameter + 22)))
+        if rows == math.ceil(count / columns):
+            return columns
+        target = math.ceil(count / rows)
+    return max(1, min(count, target))
+
+
+def drop_index(heights: list[int], moving: int, top: float, spacing: int) -> int:
+    """Compare the moving center to stable midpoints with the source gap removed."""
+    center = top + heights[moving] / 2
+    y = 0
+    slot = 0
+    for index, height in enumerate(heights):
+        if index == moving:
+            continue
+        # Shift the threshold by half the moving height for equal travel either way.
+        if center < y + (height + heights[moving] + spacing) / 2:
+            break
+        slot += 1
+        y += height + spacing
+    return slot
 
 
 def summary_window(snap: ProviderSnapshot) -> UsageWindow | None:

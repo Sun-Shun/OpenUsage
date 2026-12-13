@@ -26,6 +26,8 @@ from .present import (
     apply_budgets,
     apply_order,
     card_windows,
+    drop_index,
+    resized_columns,
     fill_fraction,
     format_remaining,
     has_usage,
@@ -615,7 +617,7 @@ class UsageDock(Gtk.Window):
         self._edge_press = False
         self._drag_origin = (0, 0)
         self._reorder: dict | None = None
-        self._auto_scroll_id = 0
+        self._reorder_tick_id = 0
         self._cards: Gtk.Box | None = None
         self._card_map: dict[str, ToolCard] = {}
         self._empty_label: Gtk.Label | None = None
@@ -707,9 +709,9 @@ class UsageDock(Gtk.Window):
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
-        if self._auto_scroll_id:
-            GLib.source_remove(self._auto_scroll_id)
-            self._auto_scroll_id = 0
+        if self._reorder_tick_id:
+            self.remove_tick_callback(self._reorder_tick_id)
+            self._reorder_tick_id = 0
         for timer_id in self._budget_timers.values():
             GLib.source_remove(timer_id)
         self._budget_timers.clear()
@@ -899,7 +901,7 @@ class UsageDock(Gtk.Window):
         self._mini_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, MINI_SCALE_MIN, MINI_SCALE_MAX, 5)
         self._mini_scale.set_draw_value(False)
         self._mini_scale.set_value(self.settings.mini_scale)
-        self._mini_scale.set_tooltip_text(tr("拖动右下角缩放，双击恢复自动大小"))
+        self._mini_scale.set_tooltip_text(tr("横拖调列，竖拖调行，斜拖缩放，双击恢复自动大小"))
         self._mini_scale.get_accessible().set_name(tr("迷你窗大小"))
         self._mini_scale.connect("value-changed", self._change_mini_scale)
         scale_row.pack_start(self._mini_scale, True, True, 0)
@@ -909,7 +911,7 @@ class UsageDock(Gtk.Window):
         scale_row.add(self._scale_label)
         reset = Gtk.Button(label=tr("自动"))
         reset.get_style_context().add_class("seg")
-        reset.connect("clicked", lambda *_: self._mini_scale.set_value(100))
+        reset.connect("clicked", self._reset_mini_layout)
         scale_row.add(reset)
         display.pack_start(field(tr("迷你窗大小"), scale_row), False, False, 0)
 
@@ -1371,7 +1373,7 @@ class UsageDock(Gtk.Window):
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
         body.set_margin_end(3)
         body.set_app_paintable(True)
-        body.connect_after("draw", self._draw_drop_indicator)
+        body.connect("draw", self._draw_reorder)
         self._cards = body
         scroll.add(body)
         self._stack.add_named(scroll, "cards")
@@ -1432,7 +1434,11 @@ class UsageDock(Gtk.Window):
     def _ring_grid(self, snaps, values):
         single = len(snaps) == 1
         scale = self.settings.mini_scale
-        columns, diameter = mini_layout(len(snaps), scale)
+        columns, diameter = mini_layout(len(snaps), scale, self.settings.mini_columns)
+        monitor = self.get_display().get_monitor_at_window(self.get_window())
+        if monitor:
+            columns = max(1, min(columns, (monitor.get_workarea().width - 48) // (diameter + 10)))
+        self._ring_columns, self._ring_diameter = columns, diameter
         grid = Gtk.Grid(column_spacing=10, row_spacing=7, column_homogeneous=True)
         grid.set_halign(Gtk.Align.CENTER)
         if not single:
@@ -1466,7 +1472,7 @@ class UsageDock(Gtk.Window):
 
     def _update_mini(self, snaps: list[ProviderSnapshot]) -> None:
         values = [summary_value(snap, self.settings.usage_show_used) for snap in snaps]
-        signature = (self._strip, self._full_size[0], self.settings.mini_scale, values,
+        signature = (self._strip, self._full_size[0], self.settings.mini_scale, self.settings.mini_columns, values,
                      [(snap.id, snap.name, snap.account, snap.mark) for snap in snaps])
         if signature == self._summary_signature:
             return
@@ -1489,7 +1495,7 @@ class UsageDock(Gtk.Window):
         items.show_all()
         hint = tr("单击还原 · 双击切换迷你窗 · 滚动查看更多")
         if not self._strip:
-            hint += "\n" + tr("拖动右下角缩放，双击恢复自动大小")
+            hint += "\n" + tr("横拖调列，竖拖调行，斜拖缩放，双击恢复自动大小")
         self._mini_row.set_tooltip_text(hint)
         self._fit_summary()
 
@@ -1620,6 +1626,9 @@ class UsageDock(Gtk.Window):
     def _fill_cards(self) -> None:
         if self._cards is None:
             return
+        if self._reorder:
+            self._pending_snaps = True
+            return
         snaps = self._shown_snaps()
         if self._mini:
             self._update_mini(snaps)
@@ -1697,133 +1706,153 @@ class UsageDock(Gtk.Window):
         if structure_changed:
             self._fit_height()
 
-    def _draw_drop_indicator(self, widget, cr) -> bool:
-        if not self._reorder or not self._reorder.get("active"):
+    def _draw_reorder(self, widget, cr) -> bool:
+        state = self._reorder
+        if not state or not state["active"]:
             return False
-        y = self._reorder.get("indicator_y")
-        if y is None:
-            return False
+        moving = state["cur_idx"]
+        for index, surface in enumerate(state["surfaces"]):
+            if index != moving:
+                cr.set_source_surface(surface, 0, round(state["positions"][index]))
+                cr.paint()
+        y = round(state["top"])
+        height = state["heights"][moving]
         width = widget.get_allocated_width()
-        if width <= 16:
-            return False
-        rgb = self._reorder.get("rgb", (0.45, 0.66, 0.98))
-        red, green, blue = rgb
-        cr.save()
-        rounded_rect(cr, 4, y - 1.5, width - 8, 3.0, 1.5)
-        cr.set_source_rgba(red, green, blue, 0.95)
+        rounded_rect(cr, 1, y + 3, width - 2, height, 11)
+        cr.set_source_rgba(0, 0, 0, 0.22)
         cr.fill()
-        cr.arc(6, y, 3.5, 0, 2 * math.pi)
-        cr.arc(width - 6, y, 3.5, 0, 2 * math.pi)
+        rounded_rect(cr, 0, y, width, height, 11)
+        cr.set_source_rgb(*_theme_rgb(widget, "card_base"))
         cr.fill()
-        cr.restore()
-        return False
+        cr.set_source_surface(state["surfaces"][moving], 0, y)
+        cr.paint()
+        rounded_rect(cr, 1, y + 1, width - 2, height - 2, 10)
+        cr.set_source_rgba(*state["card"].rgb, 0.95)
+        cr.set_line_width(1.5)
+        cr.stroke()
+        return True
 
     def _reorder_press(self, widget, event, provider_id: str) -> bool:
-        if event.button != 1 or self._cards is None:
+        if self._reorder and "settle" in self._reorder:
+            self._end_reorder(self._reorder["id"], commit=True)
+        if event.button != 1 or self._cards is None or self._reorder:
             return False
-        coords = widget.translate_coordinates(self._cards, event.x, event.y)
-        if coords is None:
-            return False
-        _x, y = coords
         cards = self._tool_cards()
-        moving = next((c for c in cards if c.provider_id == provider_id), None)
-        if moving is None or len(cards) < 2:
+        moving = self._card_map.get(provider_id)
+        if moving not in cards or len(cards) < 2:
+            return False
+        idx = cards.index(moving)
+        grip = widget.translate_coordinates(self._cards, 0, 0)
+        if grip is None:
             return False
         self._reorder = {
-            "id": provider_id,
-            "handle": widget,
-            "card": moving,
-            "rgb": moving.rgb,
-            "start_y": y,
-            "active": False,
-            "cur_idx": cards.index(moving),
-            "slot": cards.index(moving),
-            "indicator_y": None,
-            "last_y": y,
+            "pointer": grip[1] + event.y,
+            "id": provider_id, "card": moving, "cards": cards, "active": False,
+            "cur_idx": idx, "slot": idx, "start_y": event.y_root,
+            "scroll_start": self._scroll.get_vadjustment().get_value(),
         }
         return True
 
     def _reorder_motion(self, widget, event, provider_id: str) -> bool:
         state = self._reorder
-        if not state or state["id"] != provider_id or self._cards is None:
+        if not state or state["id"] != provider_id or "settle" in state or self._cards is None:
             return False
-        coords = widget.translate_coordinates(self._cards, event.x, event.y)
-        if coords is None:
-            return True
-        _x, y = coords
-        state["last_y"] = y
+        state["dy"] = event.y_root - state["start_y"]
         if not state["active"]:
-            if abs(y - state["start_y"]) < 4:
+            if abs(state["dy"]) < 4:
                 return True
+            # Cache one frame per card. Don't move the handle's native window
+            # during a grab or re-layout every label on each pointer event.
+            cards = state["cards"]
+            state["positions"] = [c.get_allocation().y for c in cards]
+            state["heights"] = [c.get_allocated_height() for c in cards]
+            state["surfaces"] = []
+            for card in cards:
+                scale = card.get_scale_factor()
+                surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, card.get_allocated_width() * scale,
+                                             card.get_allocated_height() * scale)
+                surface.set_device_scale(scale, scale)
+                card.draw(cairo.Context(surface))
+                state["surfaces"].append(surface)
             state["active"] = True
             state["card"].set_dragged(True)
-            if self._auto_scroll_id == 0:
-                self._auto_scroll_id = GLib.timeout_add(30, self._auto_scroll_tick)
-        self._update_drop_target(y)
+            state["last_frame"] = self.get_frame_clock().get_frame_time()
+            self._reorder_tick_id = self.add_tick_callback(self._reorder_frame)
+        self._update_drop_target()
+        self._cards.queue_draw()
         return True
 
-    def _update_drop_target(self, pointer_y: float) -> None:
+    def _update_drop_target(self) -> None:
         state = self._reorder
-        if not state or self._cards is None:
-            return
-        cards = self._tool_cards()
-        if not cards:
-            return
-        slot = 0
-        for card in cards:
-            alloc = card.get_allocation()
-            mid = alloc.y + alloc.height / 2.0
-            if pointer_y > mid:
-                slot += 1
-        cur_idx = state["cur_idx"]
-        final_idx = slot if slot <= cur_idx else slot - 1
-        if final_idx == cur_idx:
-            ind_y = None
-        elif slot == 0:
-            ind_y = max(2.0, cards[0].get_allocation().y - 3.0)
-        elif slot >= len(cards):
-            last = cards[-1].get_allocation()
-            ind_y = float(last.y + last.height + 3.0)
-        else:
-            prev_alloc = cards[slot - 1].get_allocation()
-            next_alloc = cards[slot].get_allocation()
-            ind_y = (prev_alloc.y + prev_alloc.height + next_alloc.y) / 2.0
-        if state["slot"] != slot or state["indicator_y"] != ind_y:
-            state["slot"] = slot
-            state["indicator_y"] = ind_y
-            self._cards.queue_draw()
+        idx = state["cur_idx"]
+        spacing = self._cards.get_spacing()
+        heights = state["heights"]
+        scroll = self._scroll.get_vadjustment().get_value() - state["scroll_start"]
+        top = state["positions"][idx] + state["dy"] + scroll
+        limit = sum(heights) + spacing * (len(heights) - 1) - heights[idx]
+        state["top"] = max(0, min(limit, top))
+        state["slot"] = drop_index(heights, idx, state["top"], spacing)
 
-    def _auto_scroll_tick(self) -> bool:
+    def _reorder_frame(self, _widget, clock) -> bool:
         state = self._reorder
-        if not state or not state.get("active") or self._scroll is None or self._cards is None:
-            self._auto_scroll_id = 0
+        if not state or not state["active"]:
+            self._reorder_tick_id = 0
             return False
-        vadj = self._scroll.get_vadjustment()
-        if vadj is None:
-            return True
-        upper = vadj.get_upper()
-        page = vadj.get_page_size()
-        if upper <= page:
-            return True
-        val = vadj.get_value()
-        rel_y = state["last_y"] - val
-        delta = 0.0
-        if rel_y < 24:
-            delta = -8.0
-        elif rel_y > page - 24:
-            delta = 8.0
-        if delta != 0.0:
-            new_val = max(0.0, min(upper - page, val + delta))
-            if new_val != val:
-                vadj.set_value(new_val)
-                state["last_y"] += new_val - val
-                self._update_drop_target(state["last_y"])
+        now = clock.get_frame_time()
+        dt = min(0.05, max(0, (now - state["last_frame"]) / 1_000_000))
+        state["last_frame"] = now
+        adj = self._scroll.get_vadjustment()
+        page = adj.get_page_size()
+        pointer = state["pointer"] + state["dy"] - state["scroll_start"]
+        edge = min(42, page / 4)
+        changed = False
+        if "settle" not in state and edge and adj.get_upper() > page:
+            speed = max(-1, min(1, (pointer - max(edge, min(page - edge, pointer))) / edge))
+            before = adj.get_value()
+            adj.set_value(before + speed * abs(speed) * 540 * dt)
+            if adj.get_value() != before:
+                self._update_drop_target()
+                changed = True
+        moving = state["cur_idx"]
+        spacing = self._cards.get_spacing()
+        y = 0
+        for i, height in enumerate(state["heights"]):
+            if i == moving:
+                continue
+            if i - int(i > moving) == state["slot"]:
+                y += state["heights"][moving] + spacing
+            diff = y - state["positions"][i]
+            if diff:
+                state["positions"][i] += diff if abs(diff) < 0.5 else diff * (1 - math.exp(-24 * dt))
+                changed = True
+            y += height + spacing
+        if "settle" in state:
+            start, origin, target = state["settle"]
+            t = min(1.0, (now - start) / 110_000)
+            if t >= 1:
+                self._reorder_tick_id = 0
+                self._end_reorder(state["id"], commit=True)
+                return False
+            state["top"] = target + (origin - target) * (1 - t) ** 3
+            changed = True
+        if changed:
+            self._cards.queue_draw()
         return True
 
     def _reorder_release(self, _widget, event, provider_id: str) -> bool:
         if event.button != 1:
             return False
-        self._end_reorder(provider_id, commit=True)
+        state = self._reorder
+        if not state or state["id"] != provider_id:
+            return False
+        if not state["active"]:
+            self._end_reorder(provider_id, commit=False)
+            return True
+        remaining = state["heights"].copy()
+        remaining.pop(state["cur_idx"])
+        slot = state["slot"]
+        target = sum(remaining[:slot]) + slot * self._cards.get_spacing()
+        state["settle"] = (self.get_frame_clock().get_frame_time(), state["top"], target)
         return True
 
     def _reorder_broken(self, _widget, _event, provider_id: str) -> bool:
@@ -1835,18 +1864,14 @@ class UsageDock(Gtk.Window):
         if not state or state["id"] != provider_id:
             return
         self._reorder = None
-        if self._auto_scroll_id:
-            GLib.source_remove(self._auto_scroll_id)
-            self._auto_scroll_id = 0
-        for timer_id in self._budget_timers.values():
-            GLib.source_remove(timer_id)
-        self._budget_timers.clear()
+        if self._reorder_tick_id:
+            self.remove_tick_callback(self._reorder_tick_id)
+            self._reorder_tick_id = 0
         card: ToolCard = state["card"]
         card.set_dragged(False)
         if commit and state["active"] and self._cards is not None:
             cur_idx = state["cur_idx"]
-            slot = state["slot"]
-            final_idx = slot if slot <= cur_idx else slot - 1
+            final_idx = state["slot"]
             if final_idx != cur_idx:
                 self._cards.reorder_child(card, final_idx)
                 self._save_order()
@@ -1914,10 +1939,18 @@ class UsageDock(Gtk.Window):
         )
         return True
 
+    def _reset_mini_layout(self, *_args) -> None:
+        self.settings.mini_columns = 0
+        self._mini_scale.set_value(100)
+        if self._summary_mode == "tiny":
+            self._update_mini(self._shown_snaps())
+        self._schedule_save()
+
     def _change_mini_scale(self, slider) -> None:
         scale = round(slider.get_value())
         if scale == self.settings.mini_scale:
             return
+        self.settings.mini_columns = 0
         self.settings.mini_scale = scale
         self._scale_label.set_text(f"{scale}%")
         if self._summary_mode == "tiny":
@@ -1933,9 +1966,11 @@ class UsageDock(Gtk.Window):
             self._press = None
             if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
                 self._mini_resize = None
-                self._mini_scale.set_value(100)
+                self._reset_mini_layout()
             else:
-                self._mini_resize = (event.x_root, event.y_root, self.settings.mini_scale, width, height)
+                self._resize_axis = None
+                self._mini_resize = (event.x_root, event.y_root, self.settings.mini_scale, width, height,
+                                     getattr(self, "_ring_columns", 1), getattr(self, "_ring_diameter", 40))
             return True
         if not self._mini and min(x, y, width - x, height - y) > 9:
             return False
@@ -1954,9 +1989,28 @@ class UsageDock(Gtk.Window):
 
     def _on_motion(self, _widget, event) -> bool:
         if self._mini_resize:
-            x, y, scale, width, height = self._mini_resize
+            x, y, scale, width, height, columns, diameter = self._mini_resize
             dx, dy = event.x_root - x, event.y_root - y
-            # Project the pointer onto the diagonal so the rings stay circular.
+            if self._resize_axis is None:
+                if max(abs(dx), abs(dy)) < 6:
+                    return True
+                self._resize_axis = "scale"
+                if len(self._shown_snaps()) > 1:
+                    if abs(dx) > 2 * abs(dy):
+                        self._resize_axis = "columns"
+                    elif abs(dy) > 2 * abs(dx):
+                        self._resize_axis = "rows"
+            if self._resize_axis != "scale":
+                snaps = self._shown_snaps()
+                target = resized_columns(len(snaps), columns, diameter,
+                                         dx if self._resize_axis == "columns" else 0,
+                                         dy if self._resize_axis == "rows" else 0)
+                if target != self._ring_columns:
+                    self.settings.mini_columns = target
+                    self._update_mini(snaps)
+                    self._schedule_save()
+                return True
+            # Diagonal drags scale the grid and its contents together.
             factor = 1 + (dx * width + dy * height) / (width * width + height * height)
             self._mini_scale.set_value(5 * round(scale * factor / 5))
             return True

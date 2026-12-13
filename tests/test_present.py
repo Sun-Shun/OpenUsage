@@ -10,6 +10,8 @@ from usage_dock.present import (
     has_usage,
     label_for_minutes,
     mini_layout,
+    resized_columns,
+    drop_index,
     shown_percent,
     summary_value,
     summary_window,
@@ -34,8 +36,28 @@ class PresentTest(unittest.TestCase):
             with self.subTest(count=count):
                 cols, size = mini_layout(count, 100)
                 self.assertEqual(cols, columns)
-                self.assertEqual(mini_layout(count, 200), (columns, size * 2))
+                self.assertEqual(mini_layout(count, 200), (max(1, min(count, columns * 2)), size * 2))
                 self.assertLess(mini_layout(count, 75)[1], size)
+
+    def test_grid_reflows_without_rescaling_icons(self):
+        self.assertEqual(mini_layout(6, 75)[0], 2)
+        self.assertEqual(mini_layout(6, 100), (3, 44))
+        self.assertEqual(mini_layout(6, 200)[0], 6)
+        self.assertEqual(mini_layout(6, 100, 2), (2, 44))
+        self.assertEqual(mini_layout(2, 100, 5), (2, 48))
+        self.assertEqual(resized_columns(6, 3, 44, -54, 3), 2)
+        self.assertEqual(resized_columns(6, 3, 44, 162, 1), 6)
+        self.assertEqual(resized_columns(6, 6, 44, 2, 132), 2)
+        self.assertEqual(resized_columns(6, 3, 44, 0, -68), 6)
+
+    def test_drop_thresholds_are_stable_for_unequal_card_heights(self):
+        heights = [70, 140, 90]
+        for index, y in enumerate((0, 77, 224)):
+            self.assertEqual(drop_index(heights, index, y, 7), index)
+            self.assertEqual(drop_index(heights, index, 0, 7), 0)
+            self.assertEqual(drop_index(heights, index, 310, 7), 2)
+        self.assertEqual(drop_index(heights, 0, 73, 7), 0)
+        self.assertEqual(drop_index(heights, 0, 74, 7), 1)
 
     def test_ring_and_summary_agree_for_both_modes(self):
         snap = ProviderSnapshot("cursor", "Cursor", "C", windows=[

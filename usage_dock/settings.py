@@ -53,8 +53,11 @@ class Settings:
     palette: str = "apricot"
     transparency: int = 15
     mini_scale: int = 100
+    mini_columns: int = 0
 
     def __post_init__(self) -> None:
+        if type(self.mini_columns) is not int or self.mini_columns < 0:
+            self.mini_columns = 0
         if type(self.mini_scale) is not int or not MINI_SCALE_MIN <= self.mini_scale <= MINI_SCALE_MAX:
             self.mini_scale = 100
         if type(self.transparency) is not int or self.transparency not in TRANSPARENCY_LEVELS:
