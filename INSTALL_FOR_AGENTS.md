@@ -1,6 +1,6 @@
-# Install OpenUsage v0.3.7 for the current user
+# Install OpenUsage v0.3.8 for the current user
 
-Use this guide when the user asks you to install OpenUsage. This is a desktop app. Detect the OS, CPU and existing installation first. Use the matching asset from [Sun-Shun/OpenUsage v0.3.7](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.7). This release is a preview. The examples below are for a fresh install.
+Use this guide when the user asks you to install OpenUsage. This is a desktop app. Detect the OS, CPU and existing installation first. Use the matching asset from [Sun-Shun/OpenUsage v0.3.8](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.8). This release is a preview. The examples below are for a fresh install.
 
 ## Before installing
 
@@ -14,8 +14,8 @@ Check `uname -m` and `sw_vers -productVersion`. The DMG bundles GTK and Python. 
 
 ```bash
 set -eu
-base=https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.7
-file=OpenUsage-0.3.7-macOS-arm64.dmg
+base=https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.8
+file=OpenUsage-0.3.8-macOS-arm64.dmg
 curl -fLO "$base/$file"
 curl -fLO "$base/SHA256SUMS"
 grep -F "  $file" SHA256SUMS | shasum -a 256 -c -
@@ -38,8 +38,8 @@ Check the OS architecture with `[System.Runtime.InteropServices.RuntimeInformati
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$base = 'https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.7'
-$file = 'OpenUsage-0.3.7-Windows-x64.zip'
+$base = 'https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.8'
+$file = 'OpenUsage-0.3.8-Windows-x64.zip'
 Invoke-WebRequest "$base/$file" -OutFile $file
 Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS
 $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -52,16 +52,16 @@ Start-Process (Join-Path $dest 'OpenUsage.exe') -WorkingDirectory $dest
 
 ## Linux desktop, Python 3.10+ and GTK 3
 
-Check `python3 --version`. Install missing system dependencies using the distribution packages in the [Linux section](https://github.com/Sun-Shun/OpenUsage/blob/v0.3.7/README.md#linux). On Debian or Ubuntu use `sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 librsvg2-common python3-secretstorage`. Keep the extracted source in place because the launcher references it.
+Check `python3 --version`. Install missing system dependencies using the distribution packages in the [Linux section](https://github.com/Sun-Shun/OpenUsage/blob/v0.3.8/README.md#linux). On Debian or Ubuntu use `sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-3.0 librsvg2-common python3-secretstorage`. Keep the extracted source in place because the launcher references it.
 
 ```bash
 set -eu
-base=https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.7
-file=OpenUsage-0.3.7-linux-source.tar.gz
+base=https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.8
+file=OpenUsage-0.3.8-linux-source.tar.gz
 curl -fLO "$base/$file"
 curl -fLO "$base/SHA256SUMS"
 grep -F "  $file" SHA256SUMS | sha256sum -c -
-dest="$HOME/.local/opt/OpenUsage-0.3.7"
+dest="$HOME/.local/opt/OpenUsage-0.3.8"
 mkdir -p "$HOME/.local/opt"
 mkdir "$dest"
 tar -xzf "$file" --strip-components=1 -C "$dest"

@@ -185,6 +185,47 @@ class MacControls(Gtk.Box):
         return True
 
 
+def _draw_header_symbol(label, cr) -> bool:
+    """Keep title controls readable even when the system font lacks symbols."""
+    symbol = label.get_text()
+    color = label.get_style_context().get_color(label.get_state_flags())
+    cr.save()
+    cr.translate(label.get_allocated_width() / 2, label.get_allocated_height() / 2)
+    cr.set_source_rgba(color.red, color.green, color.blue, color.alpha)
+    cr.set_line_width(1.55)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.set_line_join(cairo.LINE_JOIN_ROUND)
+    if symbol == "⚙":
+        cr.arc(0, 0, 4.8, 0, math.tau)
+        cr.stroke()
+        cr.arc(0, 0, 1.8, 0, math.tau)
+        cr.fill()
+        cr.set_line_width(2.1)
+        for _ in range(8):
+            cr.move_to(0, 5)
+            cr.line_to(0, 6.4)
+            cr.rotate(math.pi / 4)
+    elif symbol == "↻":
+        cr.arc(0, 0, 5.4, 0.25, math.tau - 0.55)
+        cr.move_to(4.7, -6.7)
+        cr.line_to(4.7, -2.6)
+        cr.line_to(0.6, -2.6)
+    elif symbol == "←":
+        cr.move_to(6, 0)
+        cr.line_to(-6, 0)
+        cr.move_to(-1, -5)
+        cr.line_to(-6, 0)
+        cr.line_to(-1, 5)
+    else:
+        cr.move_to(-4.2, -4.2)
+        cr.line_to(4.2, 4.2)
+        cr.move_to(-4.2, 4.2)
+        cr.line_to(4.2, -4.2)
+    cr.stroke()
+    cr.restore()
+    return True
+
+
 def _set_tone_class(label: Gtk.Label, tone_name: str) -> None:
     ctx = label.get_style_context()
     for name in ("green", "yellow", "red", "muted"):
@@ -1306,6 +1347,9 @@ class UsageDock(Gtk.Window):
         else:
             controls = Gtk.Box(spacing=5, valign=Gtk.Align.CENTER)
             for button in (refresh, self._gear_button, close):
+                label = button.get_child()
+                label.set_size_request(18, 18)
+                label.connect("draw", _draw_header_symbol)
                 controls.add(button)
             top.pack_end(controls, False, False, 0)
         top.pack_start(grip, True, True, 0)

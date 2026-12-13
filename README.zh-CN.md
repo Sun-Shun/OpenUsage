@@ -12,9 +12,9 @@
 
 「鱼」与「余」同音。杏橙色的锦鲤向上游，寓意**日日有余**。上方的金色弧线既像微微弯起的鱼竿，也像记录用量的刻度。弧线留了一道开口，寄托着一个朴素的心愿——忙完一天，仍有余量。
 
-[下载 v0.3.7](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.7) · [给 AI Agent 的安装指南](INSTALL_FOR_AGENTS.md)
+[下载 v0.3.8](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.8) · [给 AI Agent 的安装指南](INSTALL_FOR_AGENTS.md)
 
-可以直接告诉 Agent 「请阅读 https://github.com/Sun-Shun/OpenUsage/blob/v0.3.7/INSTALL_FOR_AGENTS.md ，按我的系统安装 OpenUsage，校验下载文件并确认能否启动。」
+可以直接告诉 Agent 「请阅读 https://github.com/Sun-Shun/OpenUsage/blob/v0.3.8/INSTALL_FOR_AGENTS.md ，按我的系统安装 OpenUsage，校验下载文件并确认能否启动。」
 
 ## 特性
 
@@ -43,7 +43,7 @@
 
 ### Windows x64
 
-将 `OpenUsage-0.3.7-Windows-x64.zip` 完整解压到固定目录，双击 `OpenUsage.exe`。程序自带 Python 和 GTK，请保留同目录的 `runtime` 和应用文件。编辑器配置从 `%APPDATA%` 读取，可在设置里勾选「登录后自动打开」。如需查看命令行摘要，在解压目录打开 PowerShell 并运行 `.\runtime\bin\python.exe main.py --dump`。
+将 `OpenUsage-0.3.8-Windows-x64.zip` 完整解压到固定目录，双击 `OpenUsage.exe`。程序自带 Python 和 GTK，请保留同目录的 `runtime` 和应用文件。编辑器配置从 `%APPDATA%` 读取，可在设置里勾选「登录后自动打开」。如需查看命令行摘要，在解压目录打开 PowerShell 并运行 `.\runtime\bin\python.exe main.py --dump`。
 
 ### Linux
 

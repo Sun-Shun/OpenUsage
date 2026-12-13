@@ -167,7 +167,7 @@ def _server(home: Path, cancel: threading.Event | None = None, *, isolated: bool
     ) as process:
         server = _Server(process, cancel or threading.Event())
         try:
-            server.call("initialize", {"clientInfo": {"name": "openusage", "title": "OpenUsage", "version": "0.3.7"}})
+            server.call("initialize", {"clientInfo": {"name": "openusage", "title": "OpenUsage", "version": "0.3.8"}})
             server.send({"method": "initialized"})
             yield server
         finally:
