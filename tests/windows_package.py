@@ -5,6 +5,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from usage_dock import settings, windows
@@ -81,7 +82,24 @@ def check_interface():
         dock._set_summary("strip")
         settle()
         assert dock._strip
-        dock._set_summary("full")
+        from gi.repository import Gdk
+        for mode in ("strip", "tiny", "full"):
+            dock._set_summary(mode)
+            settle()
+            for horizontal in (True, False):
+                x, y = dock.get_position()
+                w, h = dock.get_size()
+                event = SimpleNamespace(button=1, type=Gdk.EventType.BUTTON_PRESS,
+                                        x_root=x + (w - 3 if horizontal else w // 2),
+                                        y_root=y + (h // 2 if horizontal else h - 3))
+                assert dock._on_edge_press(dock, event)
+                event.x_root += 32
+                event.y_root += 24
+                assert dock._on_motion(dock, event)
+                assert dock._on_release(dock, event)
+                settle()
+                expected = (w + 32, h) if horizontal else (w, h + 24)
+                assert tuple(dock.get_size()) == expected, (mode, dock.get_size(), expected)
         settle()
         assert dock._title_widget.get_text() == "OpenUsage"
         dock.destroy()

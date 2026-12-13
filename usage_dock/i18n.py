@@ -8,7 +8,7 @@ _language = "zh"
 _ENGLISH = {
     "迷你窗大小": "Mini size",
     "自动": "Auto",
-    "横拖调列，竖拖调行，斜拖缩放，双击恢复自动大小": "Drag across for columns, vertically for rows or diagonally to scale. Double-click to reset.",
+    "拖动四边单独调宽高，拖动四角同时调整，双击边缘恢复自动布局": "Drag an edge to resize one dimension or a corner for both. Double-click an edge to reset.",
 
     "未返回": "Not reported",
     "次": "×",

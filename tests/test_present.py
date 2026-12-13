@@ -10,7 +10,7 @@ from usage_dock.present import (
     has_usage,
     label_for_minutes,
     mini_layout,
-    resized_columns,
+    resize_edge, resize_bounds, fit_rings, strip_layout,
     drop_index,
     shown_percent,
     summary_value,
@@ -45,10 +45,31 @@ class PresentTest(unittest.TestCase):
         self.assertEqual(mini_layout(6, 200)[0], 6)
         self.assertEqual(mini_layout(6, 100, 2), (2, 44))
         self.assertEqual(mini_layout(2, 100, 5), (2, 48))
-        self.assertEqual(resized_columns(6, 3, 44, -54, 3), 2)
-        self.assertEqual(resized_columns(6, 3, 44, 162, 1), 6)
-        self.assertEqual(resized_columns(6, 6, 44, 2, 132), 2)
-        self.assertEqual(resized_columns(6, 3, 44, 0, -68), 6)
+
+    def test_edge_targets_and_fixed_opposite_edges(self):
+        for edge, x, y in [('n', 160, 2), ('s', 160, 199), ('e', 319, 100), ('w', 2, 100),
+                           ('nw', 9, 9), ('sw', 10, 190), ('ne', 310, 9), ('se', 310, 190)]:
+            with self.subTest(edge=edge):
+                self.assertEqual(resize_edge(x, y, 320, 200), edge)
+                left, top, w, h = resize_bounds(edge, (40, 50, 320, 200), 35, 25, (80, 40), (640, 900), 16)
+                self.assertEqual(w, 288 if 'w' in edge else 352 if 'e' in edge else 320)
+                self.assertEqual(h, 175 if 'n' in edge else 225 if 's' in edge else 200)
+                self.assertEqual(left, 360 - w if 'w' in edge else 40)
+                self.assertEqual(top, 250 - h if 'n' in edge else 50)
+        self.assertEqual(resize_edge(50, 50, 320, 200), "")
+        self.assertEqual(resize_bounds("nw", (0, 0, 320, 200), 999, 999, (80, 40), (640, 900)),
+                         (240, 160, 80, 40))
+
+    def test_manual_summary_layouts(self):
+        self.assertEqual(fit_rings(6, 400, 112)[0], 6)
+        self.assertEqual(fit_rings(6, 128, 260)[0], 2)
+        self.assertEqual(fit_rings(1, 160, 70)[0], 1)
+        self.assertEqual(fit_rings(16, 80, 100)[0], 1)
+        self.assertEqual(strip_layout(6, 360, 45)[0], 6)
+        self.assertEqual(strip_layout(6, 360, 72)[0], 3)
+        self.assertEqual(Settings(strip_size=[220, 70]).strip_size, [220, 70])
+        for invalid in ([], 5, [1], ["bad", 80], [-1, 55]):
+            self.assertIsNone(Settings(ring_size=invalid).ring_size)
 
     def test_drop_thresholds_are_stable_for_unequal_card_heights(self):
         heights = [70, 140, 90]

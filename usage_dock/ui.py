@@ -27,7 +27,10 @@ from .present import (
     apply_order,
     card_windows,
     drop_index,
-    resized_columns,
+    fit_rings,
+    resize_edge,
+    resize_bounds,
+    strip_layout,
     fill_fraction,
     format_remaining,
     has_usage,
@@ -610,11 +613,11 @@ class UsageDock(Gtk.Window):
         self._press: tuple[float, float, int, int] | None = None
         self._dragging = False
         self._summary_mode = "full"
-        self._mini_resize = None
+        self._resize_state = None
         self._click_timer = 0
         self._double_click = False
         self._summary_signature = None
-        self._edge_press = False
+        self._hover_edge = ""
         self._drag_origin = (0, 0)
         self._reorder: dict | None = None
         self._reorder_tick_id = 0
@@ -683,6 +686,7 @@ class UsageDock(Gtk.Window):
         self.connect("button-press-event", self._on_edge_press)
         self.connect("motion-notify-event", self._on_motion)
         self.connect("button-release-event", self._on_release)
+        self.connect("grab-broken-event", self._cancel_resize)
         self.connect("configure-event", self._on_configure)
         self.connect("size-allocate", self._on_summary_size)
         self.set_role("usage-dock")
@@ -829,8 +833,8 @@ class UsageDock(Gtk.Window):
     def _build_settings_page(self) -> Gtk.ScrolledWindow:
         scroll = Gtk.ScrolledWindow()
         scroll.get_style_context().add_class("settings-page")
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_overlay_scrolling(False)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_vexpand(True)
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -901,7 +905,7 @@ class UsageDock(Gtk.Window):
         self._mini_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, MINI_SCALE_MIN, MINI_SCALE_MAX, 5)
         self._mini_scale.set_draw_value(False)
         self._mini_scale.set_value(self.settings.mini_scale)
-        self._mini_scale.set_tooltip_text(tr("横拖调列，竖拖调行，斜拖缩放，双击恢复自动大小"))
+        self._mini_scale.set_tooltip_text(tr("拖动四边单独调宽高，拖动四角同时调整，双击边缘恢复自动布局"))
         self._mini_scale.get_accessible().set_name(tr("迷你窗大小"))
         self._mini_scale.connect("value-changed", self._change_mini_scale)
         scale_row.pack_start(self._mini_scale, True, True, 0)
@@ -1431,17 +1435,34 @@ class UsageDock(Gtk.Window):
     def _strip(self) -> bool:
         return self._summary_mode == "strip"
 
+    def _summary_size(self):
+        size = self.settings.strip_size if self._strip else self.settings.ring_size
+        if not size:
+            return None
+        width, height = size
+        monitor = self.get_display().get_monitor_at_window(self.get_window())
+        if monitor:
+            area = monitor.get_workarea()
+            width, height = min(width, area.width), min(height, area.height)
+        if self._strip:
+            return max(112, width), max(45, height)
+        return max(80, width), max(48, height)
+
     def _ring_grid(self, snaps, values):
-        single = len(snaps) == 1
+        size = self._summary_size()
+        single = len(snaps) == 1 and (not size or size[0] >= 124)
         scale = self.settings.mini_scale
-        columns, diameter = mini_layout(len(snaps), scale, self.settings.mini_columns)
+        if size:
+            columns, diameter, scale = fit_rings(len(snaps), *size)
+        else:
+            columns, diameter = mini_layout(len(snaps), scale, self.settings.mini_columns)
         monitor = self.get_display().get_monitor_at_window(self.get_window())
         if monitor:
             columns = max(1, min(columns, (monitor.get_workarea().width - 48) // (diameter + 10)))
         self._ring_columns, self._ring_diameter = columns, diameter
         grid = Gtk.Grid(column_spacing=10, row_spacing=7, column_homogeneous=True)
         grid.set_halign(Gtk.Align.CENTER)
-        if not single:
+        if not single and (not size or size[1] >= 90):
             heading = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER)
             if badge := _app_badge(max(16, round(18 * scale / 100))):
                 heading.add(badge)
@@ -1472,20 +1493,30 @@ class UsageDock(Gtk.Window):
 
     def _update_mini(self, snaps: list[ProviderSnapshot]) -> None:
         values = [summary_value(snap, self.settings.usage_show_used) for snap in snaps]
-        signature = (self._strip, self._full_size[0], self.settings.mini_scale, self.settings.mini_columns, values,
+        size = self._summary_size()
+        layout = None
+        if size:
+            layout = (strip_layout(len(snaps), *size) if self._strip else fit_rings(len(snaps), *size))
+        signature = (self._strip, layout, bool(size and size[0] >= 124), bool(size and size[1] >= 90),
+                     self._full_size[0], self.settings.mini_scale, self.settings.mini_columns, values,
                      [(snap.id, snap.name, snap.account, snap.mark) for snap in snaps])
         if signature == self._summary_signature:
+            if size:
+                self._resize_summary(*size)
             return
         self._summary_signature = signature
         items = self._summary_items
         for child in items.get_children():
             child.destroy()
+        items.set_valign(Gtk.Align.CENTER if size else Gtk.Align.FILL)
         items.set_orientation(Gtk.Orientation.HORIZONTAL if self._strip else Gtk.Orientation.VERTICAL)
         items.set_spacing(6 if self._strip else 4)
         if self._summary_badge:
-            badge_size = 28 if self._strip else round(28 * self.settings.mini_scale / 100)
+            scale = layout[2] if size and not self._strip else self.settings.mini_scale
+            badge_size = 28 if self._strip else round(28 * scale / 100)
             self._summary_badge.set_from_surface(_badge_surface(badge_size))
-            self._summary_badge.set_visible(self._strip or len(snaps) <= 1)
+            self._summary_badge.set_visible(self._strip or not snaps or
+                                            (len(snaps) == 1 and (not size or size[0] >= 124)))
         if not snaps:
             items.add(Gtk.Label(label="—"))
         elif not self._strip:
@@ -1494,16 +1525,19 @@ class UsageDock(Gtk.Window):
             self._strip_items(snaps, values)
         items.show_all()
         hint = tr("单击还原 · 双击切换迷你窗 · 滚动查看更多")
-        if not self._strip:
-            hint += "\n" + tr("横拖调列，竖拖调行，斜拖缩放，双击恢复自动大小")
+        hint += "\n" + tr("拖动四边单独调宽高，拖动四角同时调整，双击边缘恢复自动布局")
         self._mini_row.set_tooltip_text(hint)
         self._fit_summary()
 
     def _strip_items(self, snaps, values):
         items = self._summary_items
-        space = (self._full_size[0] - 56) // max(1, len(snaps))
-        stacked = space < 59
-        for snap, (value, detail, color) in zip(snaps, values):
+        size = self._summary_size()
+        columns, space = strip_layout(len(snaps), *(size or (self._full_size[0], 45)))
+        stacked = space < 59 and not size
+        grid = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True,
+                        row_homogeneous=True, hexpand=True)
+        items.pack_start(grid, True, True, 0)
+        for i, (snap, (value, detail, color)) in enumerate(zip(snaps, values)):
             tool = snap.id.partition(":")[0]
             row = Gtk.Box(spacing=2 if stacked else 5)
             if stacked:
@@ -1523,25 +1557,33 @@ class UsageDock(Gtk.Window):
             title = " · ".join(filter(None, (snap.name, localized_snapshot(snap).account, detail)))
             row.set_tooltip_text(title)
             row.get_accessible().set_name(title)
-            items.pack_start(row, True, True, 0)
+            grid.attach(row, i % columns, i // columns, 1, 1)
 
     def _fit_summary(self) -> None:
         # Reserve the natural grid width and scroll only if the rows exceed the display.
         scroll = self._summary_scroll
         scroll.set_min_content_height(-1)
+        if size := self._summary_size():
+            scroll.set_policy(Gtk.PolicyType.EXTERNAL if self._strip else Gtk.PolicyType.AUTOMATIC,
+                              Gtk.PolicyType.EXTERNAL if self._strip else Gtk.PolicyType.AUTOMATIC)
+            scroll.set_overlay_scrolling(True)
+            self._resize_summary(*size)
+            return
         if self._strip:
             scroll.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER)
             self._resize_summary(self._full_size[0], self.root.get_preferred_height()[1])
             return
 
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_overlay_scrolling(False)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         monitor = self.get_display().get_monitor_at_window(self.get_window())
         content_height = self._summary_items.get_preferred_height()[1]
         if monitor is not None:
             # Measure the frame separately so the last row clears the rounded edge.
             frame_height = self.root.get_preferred_height()[0]
             available = max(1, monitor.get_workarea().height - frame_height - 16)
+            if content_height <= available:
+                scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.NEVER)
             content_height = min(content_height, available)
         scroll.set_min_content_height(content_height)
         size = self.root.get_preferred_size()[1]
@@ -1549,7 +1591,7 @@ class UsageDock(Gtk.Window):
 
     def _on_summary_size(self, _widget, allocation) -> None:
         # Keep the finalized allocation inside the current display.
-        if not self._mini or self._dragging or not self.get_mapped():
+        if not self._mini or self._dragging or self._resize_state or not self.get_mapped():
             return
         monitor = self.get_display().get_monitor_at_window(self.get_window())
         if monitor is not None:
@@ -1557,6 +1599,9 @@ class UsageDock(Gtk.Window):
 
     def _resize_summary(self, width: int, height: int) -> None:
         width = _window_width(width)
+        if self._resize_state:
+            self._apply_bounds(self._resize_state["bounds"])
+            return
         x, y = self.get_position()
         monitor = self.get_display().get_monitor_at_window(self.get_window())
         self._fitting_target = (width, height)
@@ -1567,7 +1612,7 @@ class UsageDock(Gtk.Window):
     def _set_summary(self, mode: str) -> None:
         if not self._mini:
             self._full_size = tuple(self.get_size())
-        self._mini_resize = None
+        self._resize_state = None
         self._summary_mode = mode
         context = self.root.get_style_context()
         if mode == "tiny":
@@ -1925,21 +1970,96 @@ class UsageDock(Gtk.Window):
         return False
 
     def _begin_resize(self, _widget, event) -> bool:
+        return self._start_resize(event, "se")
+
+    def _cancel_resize(self, *_args):
+        self._resize_state = None
+        return False
+
+    def _start_resize(self, event, edge):
         if event.button != 1:
             return False
-        self.settings.user_sized = True
-        self._fitting_target = None
+        self._cancel_click()
+        self._press = None
+        self._dragging = False
+        if not self._mini and "Wayland" in type(self.get_display()).__name__:
+            # Only the compositor can anchor a toplevel on Wayland.
+            directions = {"n": "NORTH", "s": "SOUTH", "e": "EAST", "w": "WEST"}
+            native = getattr(Gdk.WindowEdge, "_".join(directions[c] for c in edge))
+            self.settings.user_sized = True
+            self._fitting_target = None
+            self.begin_resize_drag(native, event.button, int(event.x_root), int(event.y_root), event.time)
+            return True
+        if self._mini and event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
+            self._resize_state = None
+            if self._strip:
+                self.settings.strip_size = None
+                self._update_mini(self._shown_snaps())
+                self._schedule_save()
+            else:
+                self._reset_mini_layout()
+            return True
+        rect = (*self.get_position(), *self.get_size())
+        self._resize_state = dict(edge=edge, rect=rect, bounds=rect,
+                                  start=(event.x_root, event.y_root), moved=False)
+        return True
+
+    def _apply_bounds(self, bounds):
+        x, y, width, height = bounds
+        self._fitting_target = (width, height)
+        if (x, y) != tuple(self.get_position()):
+            self.move(x, y)
+        self.resize(width, height)
+
+    def _resize_motion(self, event):
+        state = self._resize_state
+        x, y = state["start"]
+        dx, dy = event.x_root - x, event.y_root - y
+        edge = state["edge"]
+        if len(edge) == 1:
+            if edge in ("n", "s"):
+                dx = 0
+            else:
+                dy = 0
+        if not state["moved"] and max(abs(dx), abs(dy)) < 3:
+            return True
+        state["moved"] = True
+        minimum, maximum = (220, 180), (640, 900)
+        left, top, width, height = state["rect"]
+        monitor = self.get_display().get_monitor_at_window(self.get_window())
+        if self._mini:
+            if self._strip:
+                minimum = (112, 45)
+            else:
+                minimum = (80, 70 if len(self._shown_snaps()) > 1 else 52)
+            maximum = (32768, 32768)
+        if monitor:
+            area = monitor.get_workarea()
+            # Bound each moving edge before applying the size. Moving the entire
+            # window back on screen afterwards would displace the opposite edge.
+            max_w = left + width - area.x if "w" in edge else area.x + area.width - left
+            max_h = top + height - area.y if "n" in edge else area.y + area.height - top
+            maximum = (min(maximum[0], max(width, max_w)), min(maximum[1], max(height, max_h)))
+        bounds = resize_bounds(edge, state["rect"], dx, dy, minimum, maximum, 16 if _MACOS else 1)
+        if bounds == state["bounds"]:
+            return True
+        state["bounds"] = bounds
+        self._anchored = self.settings.user_placed = True
+        if self._mini:
+            if self._strip:
+                self.settings.strip_size = list(bounds[2:])
+            else:
+                self.settings.ring_size = list(bounds[2:])
+            self._update_mini(self._shown_snaps())
+        else:
+            self.settings.user_sized = True
+            self.settings.width, self.settings.height = bounds[2:]
+            self._apply_bounds(bounds)
         self._schedule_save()
-        self.begin_resize_drag(
-            Gdk.WindowEdge.SOUTH_EAST,
-            event.button,
-            int(event.x_root),
-            int(event.y_root),
-            event.time,
-        )
         return True
 
     def _reset_mini_layout(self, *_args) -> None:
+        self.settings.ring_size = None
         self.settings.mini_columns = 0
         self._mini_scale.set_value(100)
         if self._summary_mode == "tiny":
@@ -1950,6 +2070,7 @@ class UsageDock(Gtk.Window):
         scale = round(slider.get_value())
         if scale == self.settings.mini_scale:
             return
+        self.settings.ring_size = None
         self.settings.mini_columns = 0
         self.settings.mini_scale = scale
         self._scale_label.set_text(f"{scale}%")
@@ -1957,64 +2078,33 @@ class UsageDock(Gtk.Window):
             self._update_mini(self._shown_snaps())
         self._schedule_save()
 
-    def _on_edge_press(self, widget, event) -> bool:
+    def _edge_at(self, event):
         left, top = self.get_position()
-        x, y = event.x_root - left, event.y_root - top
-        width, height = self.get_size()
-        if self._summary_mode == "tiny" and event.button == 1 and x >= width - 19 and y >= height - 19:
-            self._cancel_click()
-            self._press = None
-            if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
-                self._mini_resize = None
-                self._reset_mini_layout()
-            else:
-                self._resize_axis = None
-                self._mini_resize = (event.x_root, event.y_root, self.settings.mini_scale, width, height,
-                                     getattr(self, "_ring_columns", 1), getattr(self, "_ring_diameter", 40))
-            return True
-        if not self._mini and min(x, y, width - x, height - y) > 9:
-            return False
-        return self._on_press(widget, event)
+        return resize_edge(event.x_root - left, event.y_root - top, *self.get_size())
+
+    def _on_edge_press(self, widget, event) -> bool:
+        if edge := self._edge_at(event):
+            return self._start_resize(event, edge)
+        return self._on_press(widget, event) if self._mini else False
 
     def _on_press(self, widget, event) -> bool:
         if event.button != 1:
             return False
         self._cancel_click()
         self._double_click = event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS
-        self._edge_press = widget is self and not self._mini
         self._drag_origin = tuple(self.get_position())
         self._press = (event.x_root, event.y_root, event.time, event.button)
         self._dragging = False
         return True
 
     def _on_motion(self, _widget, event) -> bool:
-        if self._mini_resize:
-            x, y, scale, width, height, columns, diameter = self._mini_resize
-            dx, dy = event.x_root - x, event.y_root - y
-            if self._resize_axis is None:
-                if max(abs(dx), abs(dy)) < 6:
-                    return True
-                self._resize_axis = "scale"
-                if len(self._shown_snaps()) > 1:
-                    if abs(dx) > 2 * abs(dy):
-                        self._resize_axis = "columns"
-                    elif abs(dy) > 2 * abs(dx):
-                        self._resize_axis = "rows"
-            if self._resize_axis != "scale":
-                snaps = self._shown_snaps()
-                target = resized_columns(len(snaps), columns, diameter,
-                                         dx if self._resize_axis == "columns" else 0,
-                                         dy if self._resize_axis == "rows" else 0)
-                if target != self._ring_columns:
-                    self.settings.mini_columns = target
-                    self._update_mini(snaps)
-                    self._schedule_save()
-                return True
-            # Diagonal drags scale the grid and its contents together.
-            factor = 1 + (dx * width + dy * height) / (width * width + height * height)
-            self._mini_scale.set_value(5 * round(scale * factor / 5))
-            return True
+        if self._resize_state:
+            return self._resize_motion(event)
         if not self._press:
+            edge = self._edge_at(event)
+            if edge != self._hover_edge:
+                self._hover_edge = edge
+                _set_cursor(self, edge + "-resize" if edge else None)
             return False
         x_root, y_root, press_time, button = self._press
         dx, dy = event.x_root - x_root, event.y_root - y_root
@@ -2032,8 +2122,10 @@ class UsageDock(Gtk.Window):
         return True
 
     def _on_release(self, _widget, event) -> bool:
-        if self._mini_resize and event.button == 1:
-            self._mini_resize = None
+        if self._resize_state and event.button == 1:
+            state, self._resize_state = self._resize_state, None
+            if not state["moved"] and not self._mini:
+                self._set_summary("tiny")
             return True
         if not self._press or event.button != 1:
             return False
@@ -2046,8 +2138,6 @@ class UsageDock(Gtk.Window):
             self._schedule_save()
         elif self._double_click:
             self._set_summary("full" if self._mini and not self._strip else "tiny")
-        elif self._edge_press:
-            self._set_summary("tiny")
         elif self._settings_open and not self._mini:
             self._toggle_settings(False)
         else:

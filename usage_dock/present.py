@@ -186,16 +186,57 @@ def mini_layout(count: int, scale: int, columns: int = 0) -> tuple[int, int]:
     return columns, 2 * round(base * scale / 200)
 
 
-def resized_columns(count: int, columns: int, diameter: int, dx: float, dy: float) -> int:
-    """Snap a horizontal or vertical drag to the nearest complete grid."""
-    if abs(dx) >= abs(dy):
-        target = columns + round(dx / (diameter + 10))
-    else:
-        rows = max(1, math.ceil(count / columns) + round(dy / (diameter + 22)))
-        if rows == math.ceil(count / columns):
-            return columns
-        target = math.ceil(count / rows)
-    return max(1, min(count, target))
+def resize_edge(x, y, width, height):
+    """Widen the targets near corners without taking space from the title bar."""
+    horizontal = "w" if x < 15 else "e" if x >= width - 15 else ""
+    vertical = "n" if y < 15 else "s" if y >= height - 15 else ""
+    if horizontal and vertical:
+        return vertical + horizontal
+    if min(x, width - x) <= 7:
+        return horizontal
+    if min(y, height - y) <= 7:
+        return vertical
+    return ""
+
+
+def resize_bounds(edge, rect, dx, dy, minimum, maximum, quantum=1):
+    """Clamp the moving edges, leaving the opposite edges stationary."""
+    x, y, w, h = rect
+    width, height = w, h
+    if "e" in edge or "w" in edge:
+        target = w + (dx if "e" in edge else -dx)
+        units = max(math.ceil(minimum[0] / quantum), min(maximum[0] // quantum, round(target / quantum)))
+        width = units * quantum
+    if "n" in edge or "s" in edge:
+        height = max(minimum[1], min(maximum[1], round(h + (dy if "s" in edge else -dy))))
+    return (x + (w - width if "w" in edge else 0),
+            y + (h - height if "n" in edge else 0), width, height)
+
+
+def fit_rings(count: int, width: int, height: int) -> tuple[int, int, int]:
+    """Largest readable complete grid. Scroll vertically at the smallest scale."""
+    if count <= 1:
+        scale = min(200, max(75, min((width - 28) * 100 // 112, (height - 18) * 100 // 40)))
+        return 1, mini_layout(1, scale)[1], scale
+    for scale in range(200, 74, -5):
+        diameter = mini_layout(count, scale)[1]
+        heading = max(16, round(18 * scale / 100)) + 4
+        cell_width = max(diameter, math.ceil(32 * scale / 100))
+        cell_height = diameter + max(15, math.ceil(16 * scale / 100)) + 2
+        columns = min(count, max(1, (width - 10) // (cell_width + 10)))
+        rows = math.ceil(count / columns)
+        if 18 + heading + rows * cell_height + (rows - 1) * 7 <= height or scale == 75:
+            return columns, diameter, scale
+
+
+def strip_layout(count: int, width: int, height: int) -> tuple[int, int]:
+    """Add rows when a taller strip can show more items without scrolling."""
+    rows = min(max(1, count), max(1, (height - 11) // 26))
+    # Aim for labelled cells, using extra rows only where the width needs them.
+    columns = min(max(1, count), max(1, math.ceil(count / rows), (width - 48) // 126))
+    if count:
+        columns = math.ceil(count / math.ceil(count / columns))
+    return columns, (width - 54 - 6 * (columns - 1)) // columns
 
 
 def drop_index(heights: list[int], moving: int, top: float, spacing: int) -> int:

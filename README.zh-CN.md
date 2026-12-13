@@ -7,13 +7,13 @@
 
 在桌面上同时查看 Codex、Claude Code、Antigravity 等工具的用量。看一眼就知道哪个账号还有额度、多久后重置。
 
-**[v0.3.9 预览版](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.9)** · [让 Agent 安装](#agent) · [支持的工具](#tools) · [SHA-256](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/SHA256SUMS)
+**[v0.3.10 预览版](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.10)** · [让 Agent 安装](#agent) · [支持的工具](#tools) · [SHA-256](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.10/SHA256SUMS)
 
 | 平台 | 下载 | 安装方式 |
 | --- | --- | --- |
-| macOS 15+ · Apple Silicon | [DMG](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/OpenUsage-0.3.9-macOS-arm64.dmg) | 将 OpenUsage 拖入「应用程序」。[签名说明](#macos) |
-| Windows x64 | [ZIP](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/OpenUsage-0.3.9-Windows-x64.zip) | 完整解压后运行 `OpenUsage.exe` |
-| Linux | [源码包](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/OpenUsage-0.3.9-linux-source.tar.gz) | 安装[系统依赖](#linux)，在解压目录运行 `./install.sh` |
+| macOS 15+ · Apple Silicon | [DMG](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.10/OpenUsage-0.3.10-macOS-arm64.dmg) | 将 OpenUsage 拖入「应用程序」。[签名说明](#macos) |
+| Windows x64 | [ZIP](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.10/OpenUsage-0.3.10-Windows-x64.zip) | 完整解压后运行 `OpenUsage.exe` |
+| Linux | [源码包](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.10/OpenUsage-0.3.10-linux-source.tar.gz) | 安装[系统依赖](#linux)，在解压目录运行 `./install.sh` |
 
 <a id="agent"></a>
 
@@ -22,14 +22,14 @@
 将下面整段复制给能操作本机终端的 Agent。
 
 ```text
-请阅读 OpenUsage v0.3.9 的安装指南
-https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.9/INSTALL_FOR_AGENTS.md
+请阅读 OpenUsage v0.3.10 的安装指南
+https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.10/INSTALL_FOR_AGENTS.md
 检测我的操作系统、CPU 架构和已有安装，按指南为当前用户安装或升级。
 校验 SHA-256，升级时保留配置和旧版备份。系统不兼容或校验失败时请停止。
 确认能否打开挂件和设置页，告诉我版本、安装位置和验证结果。账号登录由我完成。
 ```
 
-[查看安装与系统适配指南](INSTALL_FOR_AGENTS.md) · [v0.3.9 纯文本原文](https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.9/INSTALL_FOR_AGENTS.md)
+[查看安装与系统适配指南](INSTALL_FOR_AGENTS.md) · [v0.3.10 纯文本原文](https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.10/INSTALL_FOR_AGENTS.md)
 
 ## 从完整卡片到迷你窗
 
@@ -46,8 +46,9 @@ https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.9/INSTALL_FOR_AGENTS.m
 | 想做什么 | 操作 |
 | --- | --- |
 | 移动或跨屏 | 拖动标题栏 |
-| 快速查看 | 单击标题栏收为等宽横条，滚动查看更多。双击标题栏切换迷你窗，单击摘要还原 |
-| 调整迷你窗 | 拖动右下角，横向调列数、纵向调行数、斜向缩放（75%–200%）。双击该角恢复自动布局 |
+| 快速查看 | 单击标题栏收为横条，滚动查看更多。双击标题栏切换迷你窗，单击摘要还原 |
+| 调整窗口 | 左右边只调宽度，上下边只调高度。拖动任一角同时调整宽高 |
+| 排列小窗口 | 横条和迷你圆环会根据窗口比例调整行列，分别记住尺寸。双击小窗口任一边缘恢复自动布局 |
 | 调整工具顺序 | 拖动卡片左侧的 `⋮`，靠近边缘自动滚动，松手保存顺序 |
 
 ## 首次使用
@@ -68,7 +69,7 @@ https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.9/INSTALL_FOR_AGENTS.m
 
 ### Windows x64
 
-将 `OpenUsage-0.3.9-Windows-x64.zip` 完整解压到固定目录，双击 `OpenUsage.exe`。程序自带 Python 和 GTK，请保留同目录的 `runtime` 和应用文件。编辑器配置从 `%APPDATA%` 读取，可在设置里勾选「登录后自动打开」。如需查看命令行摘要，在解压目录打开 PowerShell 并运行 `.\runtime\bin\python.exe main.py --dump`。
+将 `OpenUsage-0.3.10-Windows-x64.zip` 完整解压到固定目录，双击 `OpenUsage.exe`。程序自带 Python 和 GTK，请保留同目录的 `runtime` 和应用文件。编辑器配置从 `%APPDATA%` 读取，可在设置里勾选「登录后自动打开」。如需查看命令行摘要，在解压目录打开 PowerShell 并运行 `.\runtime\bin\python.exe main.py --dump`。
 
 ### Linux
 
@@ -99,7 +100,7 @@ python3 main.py --dump
 
 ### macOS
 
-从 [GitHub Releases](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.9) 下载名称以 `macOS-arm64.dmg` 结尾的文件，在 Finder 中打开后，将 **OpenUsage** 拖入「应用程序」。预览版支持 macOS 15 或更新版本的 Apple 芯片 Mac，已内置 Python 和 GTK。预览版采用临时签名，尚未通过 Apple 公证。如果 macOS 拦截首次启动，可查看 [Apple 的打开方式](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
+从 [GitHub Releases](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.10) 下载名称以 `macOS-arm64.dmg` 结尾的文件，在 Finder 中打开后，将 **OpenUsage** 拖入「应用程序」。预览版支持 macOS 15 或更新版本的 Apple 芯片 Mac，已内置 Python 和 GTK。预览版采用临时签名，尚未通过 Apple 公证。如果 macOS 拦截首次启动，可查看 [Apple 的打开方式](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
 
 #### 从源码运行
 

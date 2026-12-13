@@ -54,8 +54,15 @@ class Settings:
     transparency: int = 15
     mini_scale: int = 100
     mini_columns: int = 0
+    ring_size: list[int] | None = None
+    strip_size: list[int] | None = None
 
     def __post_init__(self) -> None:
+        for name in ("ring_size", "strip_size"):
+            size = getattr(self, name)
+            if not (isinstance(size, list) and len(size) == 2
+                    and all(type(n) is int and 0 < n <= 32768 for n in size)):
+                setattr(self, name, None)
         if type(self.mini_columns) is not int or self.mini_columns < 0:
             self.mini_columns = 0
         if type(self.mini_scale) is not int or not MINI_SCALE_MIN <= self.mini_scale <= MINI_SCALE_MAX:
