@@ -1,45 +1,70 @@
-# OpenUsage（桌面 AI 用量挂件）
+<div align="center">
+  <img src="assets/openusage.png" width="80" alt="OpenUsage">
+  <h1>OpenUsage</h1>
+  <p>桌面 AI 用量挂件</p>
+  <p><a href="README.md">English</a> | 简体中文</p>
+</div>
 
-[English](README.md) | 简体中文
+在桌面上同时查看 Codex、Claude Code、Antigravity 等工具的用量。看一眼就知道哪个账号还有额度、多久后重置。
 
-挂在 Linux、macOS 和 Windows 桌面上的轻量级本地 AI 工具用量条，界面与交互对齐 [Orca](https://github.com/stablyai/orca) 的 usage 设计。
+**[v0.3.9 预览版](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.9)** · [让 Agent 安装](#agent) · [支持的工具](#tools) · [SHA-256](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/SHA256SUMS)
 
-![OpenUsage 的 macOS 界面](assets/preview-macos.png)
+| 平台 | 下载 | 安装方式 |
+| --- | --- | --- |
+| macOS 15+ · Apple Silicon | [DMG](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/OpenUsage-0.3.9-macOS-arm64.dmg) | 将 OpenUsage 拖入「应用程序」。[签名说明](#macos) |
+| Windows x64 | [ZIP](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/OpenUsage-0.3.9-Windows-x64.zip) | 完整解压后运行 `OpenUsage.exe` |
+| Linux | [源码包](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/OpenUsage-0.3.9-linux-source.tar.gz) | 安装[系统依赖](#linux)，在解压目录运行 `./install.sh` |
 
-## 图标寓意 · 日日有余
+<a id="agent"></a>
 
-<img src="assets/openusage.png" width="96" alt="暖金弧线下向上游动的杏橙锦鲤">
+## 让 AI Agent 安装或升级
 
-「鱼」与「余」同音。杏橙色的锦鲤向上游，寓意**日日有余**。上方的金色弧线既像微微弯起的鱼竿，也像记录用量的刻度。弧线留了一道开口，寄托着一个朴素的心愿——忙完一天，仍有余量。
+将下面整段复制给能操作本机终端的 Agent。
 
-[下载 v0.3.9](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.9) · [给 AI Agent 的安装指南](INSTALL_FOR_AGENTS.md)
+```text
+请阅读 OpenUsage v0.3.9 的安装指南
+https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.9/INSTALL_FOR_AGENTS.md
+检测我的操作系统、CPU 架构和已有安装，按指南为当前用户安装或升级。
+校验 SHA-256，升级时保留配置和旧版备份。系统不兼容或校验失败时请停止。
+确认能否打开挂件和设置页，告诉我版本、安装位置和验证结果。账号登录由我完成。
+```
 
-可以直接告诉 Agent 「请阅读 https://github.com/Sun-Shun/OpenUsage/blob/v0.3.9/INSTALL_FOR_AGENTS.md ，按我的系统安装 OpenUsage，校验下载文件并确认能否启动。」
+[查看安装与系统适配指南](INSTALL_FOR_AGENTS.md) · [v0.3.9 纯文本原文](https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.9/INSTALL_FOR_AGENTS.md)
 
-## 特性
+## 从完整卡片到迷你窗
 
-- **主题配色**　在设置里选择杏橙、青玉、雾蓝、藤紫、蔷薇或瓷白。背景透明度可选 0%、15%（默认）、30% 或 45%，文字和图标保持清晰。窗口按钮在 macOS 左上角，Linux 和 Windows 右上角。
+<p align="center">
+  <img src="assets/preview-macos.png" width="368" alt="完整卡片显示不同账号的用量和重置时间">
+</p>
+<p align="center">
+  <img src="assets/mini-grid.png" width="144" alt="四个工具排成两行两列">
+  <img src="assets/mini-row.png" width="352" alt="六个工具排成一行">
+</p>
 
-- **统一进度条与配色**。在设置里选择「已用」或「剩余」，数字和条长会一起切换。颜色按消耗计算（`<80%` 主题色、`80%–89%` 黄色、`>=90%` 红色）。
-- **标题栏操作**　单击收为与原窗口等宽的横条，双击收为迷你额度圆环，窗口随可见工具和账号数量自动调整。拖动迷你窗右下角，横向调列数，纵向调行数，斜向缩放。也可以在「设置 → 显示设置 → 迷你窗大小」中调整缩放（75% 至 200%）。双击右下角或点「自动」恢复默认比例。单击任一摘要可还原。每个账号优先显示总配额，其次显示余量最少的配额或本地用量。横条放不下时可滚动查看。在设置中选择紧凑或详细模式。
-- **多账号显示**。在「设置 → 账号 → 添加额外账号」可以通过浏览器登录 Codex，或添加已配置的 Claude Code 目录（`CLAUDE_CONFIG_DIR`）。Codex 卡片显示实时配额，Claude Code 卡片显示各配置的登录状态和本地会话用量，有本地配额快照时也会显示。移除 Claude Code 卡片会保留原配置和登录。
-- **自动识别本地工具**。刷新时扫描内置和 `~/.config/usage-dock/providers/` 中的工具。暂无用量的工具默认隐藏，可在设置中管理各工具的显示状态。
-- **自定义 7 天预算进度条**：对于按量计费、没有固定套餐配额的工具（如 Claude、Gemini、Cline、Aider 等），可在设置页直接填写美元预算（`预算$`），自动按「已花费用 / 预算」显示进度条。
-- **流畅拖拽与缩放**：
-  - 拖动标题栏可移动窗口位置。
-  - 按住卡片左侧 `⋮` 可上下拖动排序，其他卡片会自动让位，松手后记住顺序。
-  - 拖动右下角 `◢` 可调整窗口大小。
-- **并发快速刷新**：多工具并发拉取并增量更新界面，支持在设置页调整 `5秒` / `15秒` / `30秒` / `60秒` 刷新间隔。
+截图使用示例数据。横条和迷你窗优先显示每个账号的总配额，其次是余量最少的配额或本地用量。
 
-首次使用时，在「设置 → 账号」查看本机 Codex 的登录状态。已有登录会显示套餐和掩码邮箱。未登录时，点击「登录本机账号」并在浏览器授权。点击「添加额外账号」可单独登录额外的 ChatGPT 账号，或添加 Claude Code 的另一个配置目录。
+| 想做什么 | 操作 |
+| --- | --- |
+| 移动或跨屏 | 拖动标题栏 |
+| 快速查看 | 单击标题栏收为等宽横条，滚动查看更多。双击标题栏切换迷你窗，单击摘要还原 |
+| 调整迷你窗 | 拖动右下角，横向调列数、纵向调行数、斜向缩放（75%–200%）。双击该角恢复自动布局 |
+| 调整工具顺序 | 拖动卡片左侧的 `⋮`，靠近边缘自动滚动，松手保存顺序 |
 
-如需创建独立的 Claude Code 配置，可运行 `CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude auth login`。完成登录后，在 OpenUsage 中选择 `~/.claude-work`。使用该账号启动 Claude Code 时，指定同一个 `CLAUDE_CONFIG_DIR`。Cursor、Antigravity 等工具沿用各自客户端的登录状态。
+## 首次使用
 
----
+1. **检查账号**。打开「设置 → 账号」，查看本机 Codex 的套餐和掩码邮箱。未登录时点「登录本机账号」，在浏览器中完成授权。
+2. **添加额外账号**。选择「添加额外账号」，用独立配置登录另一个 ChatGPT 账号，或选择已有的 Claude Code 配置目录。移除 Claude Code 卡片会保留原目录和登录状态。
+3. **检查缺少的工具**。暂无用量的工具默认隐藏。先在对应客户端登录并使用一次，再刷新并检查设置中的可见性。Antigravity 可用 `agy usage --json` 检查 CLI 是否返回配额。
 
-## 快速安装与运行
+要单独配置 Claude Code 工作账号，可在 Bash 或 Zsh 运行 `CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude auth login`，然后选择 `~/.claude-work`。使用这个账号时，启动 Claude Code 也需指定同一目录。
 
-在「设置 → 语言」选择中文或 English，切换立即生效，重启后保留选择。旧版升级后默认使用中文。
+### 显示与刷新
+
+- **用量**　在设置中切换「已用」或「剩余」，数字和条长同步变化。颜色始终按已用比例计算，达到 80% 变黄，达到 90% 变红。按量计费的工具可设置 7 天美元预算。
+- **外观**　可选紧凑或详细模式，以及杏橙、青玉、雾蓝、藤紫、蔷薇、瓷白六种主题。背景透明度可选 0%、15%（默认）、30% 或 45%。macOS 的按钮在左上角，Linux 和 Windows 在右上角。
+- **偏好**　支持中文和 English，刷新间隔可选 5、15、30 或 60 秒。可在设置中启用「登录后自动打开」。
+
+## 手动安装
 
 ### Windows x64
 
@@ -62,13 +87,8 @@ sudo pacman -S python-gobject gtk3 python-secretstorage
 ```
 
 ```bash
-git clone https://github.com/Sun-Shun/OpenUsage.git
-cd OpenUsage
-
-# 一键安装桌面快捷方式与 usage-dock 命令
+# 在解压后的源码目录中运行
 ./install.sh
-
-# 启动桌面挂件
 python3 main.py
 
 # 或仅在终端查看当前读到的用量
@@ -79,7 +99,7 @@ python3 main.py --dump
 
 ### macOS
 
-从 [GitHub Releases](https://github.com/Sun-Shun/OpenUsage/releases) 下载名称以 `macOS-arm64.dmg` 结尾的文件，在 Finder 中打开后，将 **OpenUsage** 拖入「应用程序」。预览版支持 macOS 15 或更新版本的 Apple 芯片 Mac，已内置 Python 和 GTK。预览版采用临时签名，尚未通过 Apple 公证。如果 macOS 拦截首次启动，可查看 [Apple 的打开方式](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
+从 [GitHub Releases](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.9) 下载名称以 `macOS-arm64.dmg` 结尾的文件，在 Finder 中打开后，将 **OpenUsage** 拖入「应用程序」。预览版支持 macOS 15 或更新版本的 Apple 芯片 Mac，已内置 Python 和 GTK。预览版采用临时签名，尚未通过 Apple 公证。如果 macOS 拦截首次启动，可查看 [Apple 的打开方式](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
 
 #### 从源码运行
 
@@ -91,18 +111,20 @@ cd OpenUsage
 open ~/Applications/OpenUsage.app
 ```
 
-挂件默认浮在主屏幕底部。也可从 Finder 的 `~/Applications` 打开，点击右上角 `×` 退出，或在设置中勾选「登录后自动打开」。终端用量摘要可用 `~/.local/bin/usage-dock --dump` 查看。启动器使用匹配的 Homebrew Python，并从当前代码目录运行。移动代码目录或更换 Python 版本后，重新运行 `./install.sh`。
+挂件默认浮在主屏幕底部。也可从 Finder 的 `~/Applications` 打开，点击左上角红色按钮退出，或在设置中勾选「登录后自动打开」。终端用量摘要可用 `~/.local/bin/usage-dock --dump` 查看。启动器使用匹配的 Homebrew Python，并从当前代码目录运行。移动代码目录或更换 Python 版本后，重新运行 `./install.sh`。
 
 Cursor、VS Code 扩展、Windsurf 和 Kiro 也会检测 `~/Library/Application Support` 下的本地数据。Antigravity 使用已安装的 CLI 和当前登录状态，通过 `agy usage --json` 读取账户配额。其他工具根据可用的数据源显示会话数、token 或费用。
 
 ---
 
-## 已内置支持的 AI 工具
+<a id="tools"></a>
+
+## 支持的工具
 
 | 工具 | 自动检测来源 | 显示内容 |
 | --- | --- | --- |
 | **Cursor** | 本机 Cursor 登录态 / `state.vscdb` | 本周期 API / Auto / 总用量百分比、重置倒计时、团队共享额度 (`0.43 / 1,750$`) |
-| **Codex** | `~/.codex/sessions/**/rollout-*.jsonl` | 最新会话的 5h / wk 配额百分比与重置倒计时 |
+| **Codex** | Codex 账号 / 本地会话记录 | 可用的 5 小时与每周配额、重置倒计时 |
 | **Antigravity** | `agy usage --json` / 本地代理记录 | Gemini 和 Claude/GPT 的 5 小时与每周账户配额，或本地代理用量 |
 | **Claude Code** | `~/.claude`、cc-switch 代理记录 / 智谱套餐 | 智谱套餐 5h/wk 配额、本地代理 5h/7d 费用与 token、或会话本地计数 |
 | **Gemini CLI** | `~/.gemini` | 本地代理记录的 5h / 7d 费用与 token |
@@ -156,6 +178,12 @@ OPENUSAGE_BUILD_PYTHON=.venv-release/bin/python ./packaging/macos/build.sh
 ```
 
 应用、安装包和 SHA-256 校验文件输出到 `dist/macos/`。
+
+## 图标寓意 · 日日有余
+
+「鱼」与「余」同音。杏橙色的锦鲤向上游，寓意**日日有余**。上方的金色弧线既像微微弯起的鱼竿，也像记录用量的刻度。弧线留了一道开口，寄托着一个朴素的心愿——忙完一天，仍有余量。
+
+用量展示参考了 [Orca](https://github.com/stablyai/orca)。
 
 ## 开源协议
 

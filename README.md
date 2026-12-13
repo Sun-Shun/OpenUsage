@@ -1,43 +1,70 @@
-# OpenUsage
+<div align="center">
+  <img src="assets/openusage.png" width="80" alt="OpenUsage">
+  <h1>OpenUsage</h1>
+  <p>A desktop usage monitor for AI tools</p>
+  <p>English | <a href="README.zh-CN.md">简体中文</a></p>
+</div>
 
-English | [简体中文](README.zh-CN.md)
+See quota, reset times and local usage across Codex, Claude Code, Antigravity and other AI tools without leaving your desktop.
 
-An always-on-top, lightweight desktop usage dock for local AI coding tools on Linux, macOS and Windows, with presentation and meters aligned with [Orca](https://github.com/stablyai/orca)'s usage design.
+**[v0.3.9 preview](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.9)** · [Install with an agent](#agent) · [Supported tools](#tools) · [SHA-256](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/SHA256SUMS)
 
-![OpenUsage on macOS](assets/preview-macos.png)
+| Platform | Download | Installation |
+| --- | --- | --- |
+| macOS 15+ · Apple Silicon | [DMG](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/OpenUsage-0.3.9-macOS-arm64.dmg) | Drag OpenUsage to Applications. [Signing details](#macos) |
+| Windows x64 | [ZIP](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/OpenUsage-0.3.9-Windows-x64.zip) | Extract the entire folder and run `OpenUsage.exe` |
+| Linux | [Source archive](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.9/OpenUsage-0.3.9-linux-source.tar.gz) | Install [dependencies](#linux), then run `./install.sh` |
 
-## The koi and the open arc
+<a id="agent"></a>
 
-<img src="assets/openusage.png" width="96" alt="Orange koi beneath a golden arc">
+## Install or upgrade with an AI agent
 
-The icon draws on the Chinese wish **日日有余** (*rì rì yǒu yú*), “may you have something left over every day.” Fish (鱼) and surplus (余) share the same sound. The golden arc above the koi traces both a bent fishing rod and a quota meter. Its open ends leave a little room, just like the allowance you want to keep for later.
+Copy this prompt into an agent with access to your local terminal.
 
-[Download v0.3.9](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.9) · [Installation guide for AI agents](INSTALL_FOR_AGENTS.md)
+```text
+Read the OpenUsage v0.3.9 installation guide at
+https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.9/INSTALL_FOR_AGENTS.md
+Detect my OS, CPU architecture and existing installation. Install or upgrade for the current user.
+Verify SHA-256. Preserve settings and back up the old version. Stop on incompatibility or a failed check.
+Check that the dock and Settings open. Report the version, path and verification results. Leave sign-in to me.
+```
 
-## Features
+[Read the platform guide](INSTALL_FOR_AGENTS.md) · [Raw v0.3.9 instructions](https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.9/INSTALL_FOR_AGENTS.md)
 
-- **Themes** — Choose Apricot, Jade, Sky, Iris, Rose or Porcelain in Settings. Background transparency defaults to 15%. Choose 0%, 15%, 30% or 45% without dimming text or icons. Controls sit on the left on macOS and on the right on Linux and Windows.
+## From full cards to a mini window
 
-- **Unified Meters & Threshold Colors**: Choose **已用** (Used) or **剩余** (Remaining) in Settings. Bar fill follows your choice and colors reflect consumption (`<80%` theme color, `80%–89%` yellow, `>=90%` red).
-- **Title bar** — Click once for a single strip at the current width. Double-click for a grid of quota rings that fits the visible accounts. Drag its lower-right corner horizontally for columns, vertically for rows or diagonally for zoom. Settings → Display → Mini size also adjusts zoom from 75% to 200%. Double-click that corner or choose Auto to reset. Click either summary to restore the window. Each account shows its total quota when available, otherwise its tightest limit or local usage. Scroll to see overflow. Choose Compact or Detailed in Settings.
-- **Multiple accounts**: In **Settings → Accounts → Add extra account**, add a named Codex account through the official browser login or register an existing Claude Code `CLAUDE_CONFIG_DIR`. Additional Codex cards show live quota. Claude Code cards reflect each directory’s login status and local history. They show a quota when a local record includes one. Removing a Claude Code profile from the panel leaves its files and login in place.
-- **Auto-Discovery of Local AI Tools**: Automatically scans `usage_dock/providers/*.py` and `~/.config/usage-dock/providers/*.py` on refresh. Tools without usage data are hidden by default. Manage detected tools in Settings.
-- **Custom 7-Day Budgets**: For pay-as-you-go / spend-based tools (like Claude, Gemini, Cline, Aider), set an optional USD budget in Settings to render a percentage progress bar alongside cost & token counts.
-- **Smooth Drag & Resize**:
-  - Drag the title bar to move the dock.
-  - Drag `⋮` on the left of any card to reorder tools as neighboring cards slide aside.
-  - Drag `◢` in the bottom-right corner to resize.
-- **Fast Non-Blocking Refresh**: Parallel provider collection with incremental UI updates and configurable refresh intervals (`5s` / `15s` / `30s` / `60s`).
+<p align="center">
+  <img src="assets/preview-macos.png" width="368" alt="Account cards with usage and reset times">
+</p>
+<p align="center">
+  <img src="assets/mini-grid.png" width="144" alt="Four tools in a two-by-two grid">
+  <img src="assets/mini-row.png" width="352" alt="Six tools in a single row">
+</p>
 
-On first launch, check the local Codex sign-in under **Settings → Accounts**. Existing ChatGPT sign-ins show the plan and a masked address. If Codex is signed out, choose **登录本机账号** to authorize it in your browser. **添加额外账号** adds an independent Codex login or a separate Claude Code configuration.
+Screenshots use sample data. The strip and mini window show each account’s total quota first, then its most constrained limit or local usage.
 
-To create a separate Claude Code profile, run `CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude auth login`, complete sign-in, and select `~/.claude-work` when adding the profile. Use the same `CLAUDE_CONFIG_DIR` when launching Claude Code with that account. Cursor and Antigravity use their existing local sign-ins.
+| Action | Gesture |
+| --- | --- |
+| Move between displays | Drag the title bar |
+| Check usage quickly | Click the title bar for a scrollable strip at the current width. Double-click for the mini window. Click either summary to restore |
+| Resize the mini window | Drag the lower-right corner horizontally for columns, vertically for rows or diagonally for zoom (75%–200%). Double-click the corner to reset |
+| Reorder cards | Drag the left handle `⋮`. The list scrolls near its edges and saves the order on drop |
 
----
+## First launch
 
-## Installation & Quick Start
+1. **Check your account.** Open **Settings → Accounts** to see your local Codex plan and masked email. Choose **Sign in** if needed and complete authorization in your browser.
+2. **Add another account.** Choose **Add extra account** to sign in to another ChatGPT account separately or select an existing Claude Code profile directory. Removing a Claude Code card leaves its files and login intact.
+3. **Find a missing tool.** Tools without usage data are hidden by default. Sign in and use the tool, then refresh and check its visibility in Settings. For Antigravity, check whether `agy usage --json` returns a quota.
 
-Open **Settings → Language** to switch between 中文 and English. Changes apply immediately and persist across restarts. Existing installations default to Chinese.
+For a separate Claude Code work profile, run `CLAUDE_CONFIG_DIR="$HOME/.claude-work" claude auth login` in Bash or Zsh and select `~/.claude-work`. Set the same directory when launching Claude Code for that account.
+
+### Display and refresh
+
+- **Usage** — Choose Used or Remaining in Settings. Both the number and bar follow your choice. Colors track consumption, turning yellow at 80% and red at 90%. Set an optional seven-day USD budget for spend-based tools.
+- **Appearance** — Choose Compact or Detailed and one of six themes (Apricot, Jade, Sky, Iris, Rose or Porcelain). Background transparency options are 0%, 15% (default), 30% and 45%. Controls sit on the left on macOS and the right on Linux and Windows.
+- **Preferences** — Choose English or 中文, set a 5, 15, 30 or 60 second refresh interval and optionally enable Open at login.
+
+## Manual installation
 
 ### Windows x64
 
@@ -60,13 +87,8 @@ sudo pacman -S python-gobject gtk3 python-secretstorage
 ```
 
 ```bash
-git clone https://github.com/Sun-Shun/OpenUsage.git
-cd OpenUsage
-
-# Install desktop launcher & `usage-dock` command into ~/.local/bin
+# Run inside the extracted source folder
 ./install.sh
-
-# Launch the desktop dock
 python3 main.py
 
 # Or print a one-shot CLI summary
@@ -77,7 +99,7 @@ The Linux installer adds the OpenUsage launcher with the current app icon. Login
 
 ### macOS
 
-Download the `macOS-arm64.dmg` asset from [GitHub Releases](https://github.com/Sun-Shun/OpenUsage/releases), open it in Finder, and drag **OpenUsage** into **Applications**. The preview build bundles Python and GTK and supports Apple Silicon on macOS 15 or later. The preview uses ad hoc signing and has no Apple notarization. If macOS blocks the initial launch, see [Apple's instructions for opening an app from an unidentified developer](https://support.apple.com/en-us/102445).
+Download the `macOS-arm64.dmg` asset from [GitHub Releases](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.9), open it in Finder, and drag **OpenUsage** into **Applications**. The preview build bundles Python and GTK and supports Apple Silicon on macOS 15 or later. The preview uses ad hoc signing and has no Apple notarization. If macOS blocks the initial launch, see [Apple's instructions for opening an app from an unidentified developer](https://support.apple.com/en-us/102445).
 
 #### Run from source
 
@@ -89,18 +111,20 @@ cd OpenUsage
 open ~/Applications/OpenUsage.app
 ```
 
-OpenUsage appears near the bottom of the primary display. You can also open it from `~/Applications` in Finder, use the `×` button to quit, and enable **登录后自动打开** in Settings to launch it when you log in. Use `~/.local/bin/usage-dock --dump` for the terminal summary. The launcher uses the matching Homebrew Python and runs from this checkout. Rerun `./install.sh` after moving the checkout or switching Python versions.
+OpenUsage appears near the bottom of the primary display. You can also open it from `~/Applications` in Finder, use the `×` button to quit, and enable **Open at login** in Settings to launch it when you log in. Use `~/.local/bin/usage-dock --dump` for the terminal summary. The launcher uses the matching Homebrew Python and runs from this checkout. Rerun `./install.sh` after moving the checkout or switching Python versions.
 
 Cursor, VS Code extensions, Windsurf, and Kiro also check `~/Library/Application Support` for local data. OpenUsage reads Antigravity quotas with the installed CLI's `agy usage --json` command using its current login. For other tools, the card shows the local records the tool provides, such as session counts, tokens, or costs.
 
 ---
 
-## Supported Tools
+<a id="tools"></a>
+
+## Supported tools
 
 | Tool | Local Detection Source | Displayed Data |
 | --- | --- | --- |
 | **Cursor** | Local login / `state.vscdb` | Current-period API / Auto / Total %, reset countdown, team pooled quota |
-| **Codex** | `~/.codex/sessions/**/rollout-*.jsonl` | Latest session `5h` / `wk` quota % and reset countdown |
+| **Codex** | Codex account / local session logs | Available 5-hour and weekly limits with reset countdowns |
 | **Antigravity** | `agy usage --json` / local proxy logs | Gemini and Claude/GPT 5-hour and weekly account quotas, or local proxy usage |
 | **Claude Code** | `~/.claude`, local proxy logs / Zhipu plan | Zhipu `5h` / `wk` quota, local proxy `5h` / `7d` cost & tokens, or transcripts |
 | **Gemini CLI** | `~/.gemini` | Local proxy `5h` / `7d` cost & tokens |
@@ -120,7 +144,7 @@ Cursor, VS Code extensions, Windsurf, and Kiro also check `~/Library/Application
 ## Extending OpenUsage
 
 ### Option 1: Import a JSON Feed
-Choose **导入工具 JSON** in Settings or place a `.json` file in `~/.config/usage-dock/feeds/`. OpenUsage reads the supplied usage on refresh. To keep the figures current, write updated data to the installed feed (see [examples/grok.json](examples/grok.json)).
+Choose **Import tool JSON** in Settings or place a `.json` file in `~/.config/usage-dock/feeds/`. OpenUsage reads the supplied usage on refresh. To keep the figures current, write updated data to the installed feed (see [examples/grok.json](examples/grok.json)).
 
 ```json
 {
@@ -154,6 +178,12 @@ OPENUSAGE_BUILD_PYTHON=.venv-release/bin/python ./packaging/macos/build.sh
 ```
 
 The `.app`, `.dmg`, and SHA-256 checksum are written to `dist/macos/`.
+
+## The koi and the open arc
+
+The icon draws on the Chinese wish **日日有余** (*rì rì yǒu yú*), “may you have something left over every day.” Fish (鱼) and surplus (余) share the same sound. The golden arc above the koi traces both a bent fishing rod and a quota meter. Its open ends leave a little room, just like the allowance you want to keep for later.
+
+Usage meters were inspired by [Orca](https://github.com/stablyai/orca).
 
 ## License
 
