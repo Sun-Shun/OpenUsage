@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
-import select
 import shutil
 import subprocess
 import threading
@@ -17,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from ..platform_io import CLI_FLAGS, lock_file, pipe_ready
 from ..cache import generation, ttl
 from ..model import ProviderSnapshot
 from ..present import windows_from_rate_limits
@@ -43,6 +42,9 @@ class CodexAccount:
 
 def codex_executable() -> str | None:
     local = Path.home()
+    if os.name == "nt":
+        roaming = Path(os.environ.get("APPDATA") or local / "AppData/Roaming")
+        return shutil.which("codex") or shutil.which(str(roaming / "npm/codex.cmd"))
     bundled = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
     for candidate in (
         "codex", "/opt/homebrew/bin/codex", "/usr/local/bin/codex", str(local / ".local/bin/codex"),
@@ -90,7 +92,7 @@ def new_account(label: str) -> CodexAccount:
 @contextmanager
 def _account_lock(home: Path, *, wait: bool = True):
     with (home / ".openusage-lock").open("a") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        lock_file(handle, wait=wait)
         yield
 
 
@@ -124,7 +126,7 @@ class _Server:
                     continue
                 if isinstance(message, dict):
                     return message
-            elif select.select([fd], [], [], min(remaining, 0.2))[0]:
+            elif pipe_ready(fd, min(remaining, 0.2)):
                 chunk = os.read(fd, 65536)
                 if not chunk or len(self.buffer) > 4_000_000:
                     raise AccountError("Codex 未返回可读的响应，请检查 CLI 版本。")
@@ -160,11 +162,11 @@ def _server(home: Path, cancel: threading.Event | None = None, *, isolated: bool
         command.extend(["-c", 'cli_auth_credentials_store="file"'])
     with subprocess.Popen(
         command,
-        cwd=home, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        cwd=home, env=env, creationflags=CLI_FLAGS, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     ) as process:
         server = _Server(process, cancel or threading.Event())
         try:
-            server.call("initialize", {"clientInfo": {"name": "openusage", "title": "OpenUsage", "version": "0.3.4"}})
+            server.call("initialize", {"clientInfo": {"name": "openusage", "title": "OpenUsage", "version": "0.3.5"}})
             server.send({"method": "initialized"})
             yield server
         finally:

@@ -2,15 +2,25 @@
 
 English | [简体中文](README.zh-CN.md)
 
-An always-on-top, lightweight desktop usage dock for local AI coding tools on Linux and macOS, with presentation and meters aligned with [Orca](https://github.com/stablyai/orca)'s usage design.
+An always-on-top, lightweight desktop usage dock for local AI coding tools on Linux, macOS and Windows, with presentation and meters aligned with [Orca](https://github.com/stablyai/orca)'s usage design.
 
 ![OpenUsage on macOS](assets/preview-macos.png)
 
+## The koi and the open arc
+
+<img src="assets/openusage.png" width="96" alt="Orange koi beneath a golden arc">
+
+The icon draws on the Chinese wish **日日有余** (*rì rì yǒu yú*), “may you have something left over every day.” Fish (鱼) and surplus (余) share the same sound. The golden arc above the koi traces both a bent fishing rod and a quota meter. Its open ends leave a little room, just like the allowance you want to keep for later.
+
+[Download v0.3.5](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.5) · [Installation guide for AI agents](INSTALL_FOR_AGENTS.md)
+
 ## Features
 
-- **Unified Meters & Threshold Colors**: Choose **已用** (Used) or **剩余** (Remaining) in Settings. Bar fill follows your choice and colors reflect consumption (`<80%` green, `80%–89%` yellow, `>=90%` red).
-- **Compact & Detailed Views**: Compact mode displays each tool's tightest quota window; click the title bar (or switch in Settings) to expand all quota windows, reset countdowns, and Cursor's team pooled usage (`0.43 / 1,750$`).
-- **Multiple accounts**: In **Settings → 账号 → 添加账号**, add a named Codex account through the official browser login or register an existing Claude Code `CLAUDE_CONFIG_DIR`. Additional Codex cards show live quota. Claude Code cards reflect each directory’s login status and local history. They show a quota when a local record includes one. Removing a Claude Code profile from the panel leaves its files and login in place.
+- **Themes** — Choose Apricot, Jade, Sky, Iris or Rose in Settings. Your choice is saved automatically.
+
+- **Unified Meters & Threshold Colors**: Choose **已用** (Used) or **剩余** (Remaining) in Settings. Bar fill follows your choice and colors reflect consumption (`<80%` theme color, `80%–89%` yellow, `>=90%` red).
+- **Title bar** — Click once for a single strip at the current width. Double-click for a narrow list. Click either summary to restore the window. Each account shows its total quota when available, otherwise its tightest limit or local usage. Scroll to see overflow. Choose Compact or Detailed in Settings.
+- **Multiple accounts**: In **Settings → Accounts → Add extra account**, add a named Codex account through the official browser login or register an existing Claude Code `CLAUDE_CONFIG_DIR`. Additional Codex cards show live quota. Claude Code cards reflect each directory’s login status and local history. They show a quota when a local record includes one. Removing a Claude Code profile from the panel leaves its files and login in place.
 - **Auto-Discovery of Local AI Tools**: Automatically scans `usage_dock/providers/*.py` and `~/.config/usage-dock/providers/*.py` on refresh. Tools without usage data are hidden by default. Manage detected tools in Settings.
 - **Custom 7-Day Budgets**: For pay-as-you-go / spend-based tools (like Claude, Gemini, Cline, Aider), set an optional USD budget in Settings to render a percentage progress bar alongside cost & token counts.
 - **Smooth Drag & Resize**:
@@ -27,7 +37,15 @@ To create a separate Claude Code profile, run `CLAUDE_CONFIG_DIR="$HOME/.claude-
 
 ## Installation & Quick Start
 
+Open **Settings → Language** to switch between 中文 and English. Changes apply immediately and persist across restarts. Existing installations default to Chinese.
+
+### Windows x64
+
+Extract the entire `OpenUsage-0.3.5-Windows-x64.zip` archive to a permanent folder and start `OpenUsage.exe`. Keep the adjacent `runtime` and application files together. Python and GTK are included. Windows editor profiles are read from `%APPDATA%`. Enable **Open at login** in Settings to launch automatically for your Windows user. To print usage in PowerShell, run `.\runtime\bin\python.exe main.py --dump` in the extracted folder.
+
 ### Linux
+
+For the source archive, extract it, install the dependencies below and run `./install.sh` inside the extracted folder. Keep the folder in place for the launcher.
 Python 3.10+ and GTK3 (`PyGObject`):
 
 ```bash

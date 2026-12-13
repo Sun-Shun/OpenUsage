@@ -19,6 +19,7 @@ from gi.repository import Gdk, GLib, Gtk, Pango
 from .accounts_ui import AccountPanel
 from .assets import APP_ICON
 from .cache import invalidate, set_ttl
+from .i18n import localized_snapshot, set_language, tr
 from .model import ProviderSnapshot, UsageWindow
 from .present import (
     apply_budgets,
@@ -27,25 +28,29 @@ from .present import (
     format_remaining,
     has_usage,
     shown_percent,
+    summary_value,
     tone,
 )
 from .providers.feeds import import_feed
 from .registry import collect_snapshots, iter_providers
-from .settings import Settings, load_settings, save_settings
-from .theme import CSS, style_dialog, style_input
+from .settings import PALETTES, Settings, load_settings, save_settings
+from .tool_icon import ToolIcon
+from .theme import rounded_rect, stylesheet, style_dialog, style_input
 
 _MACOS = sys.platform == "darwin"
+_WINDOWS = sys.platform == "win32"
 if _MACOS:
     from . import macos as desktop
+elif _WINDOWS:
+    from . import windows as desktop
 else:
     from . import linux as desktop
 
-_USAGE_MODES = [("used", "已用"), ("left", "剩余")]
+
 
 _TONES = {
-    "green": (0.39, 0.84, 0.68),
-    "yellow": (0.99, 0.72, 0.39),
-    "red": (0.98, 0.46, 0.52),
+    "yellow": (0.94, 0.79, 0.41),
+    "red": (0.96, 0.43, 0.38),
     "muted": (1, 1, 1),
 }
 
@@ -73,9 +78,15 @@ _FALLBACK_ACCENTS = (
     (0.92, 0.74, 0.32),
     (0.55, 0.58, 0.95),
 )
-_CARD_SURFACE = (0.076, 0.113, 0.163)
+_CARD_SURFACE = (0.141, 0.153, 0.18)
 
 
+
+
+def _window_width(width: int) -> int:
+    # Quartz rounds the native view up to 16 points. Request that same width
+    # from GDK so the right-hand corners are inside its initial drawing region.
+    return (width + 15) // 16 * 16 if _MACOS else width
 
 
 def _app_badge() -> Gtk.Image | None:
@@ -92,19 +103,6 @@ def _app_badge() -> Gtk.Image | None:
     paint.paint()
     scaled.set_device_scale(2, 2)
     return Gtk.Image.new_from_surface(scaled)
-
-
-def _rounded(cr, x, y, width, height, radius) -> None:
-    radius = min(radius, width / 2, height / 2)
-    if radius <= 0:
-        cr.rectangle(x, y, width, height)
-        return
-    cr.new_sub_path()
-    cr.arc(x + width - radius, y + radius, radius, -math.pi / 2, 0)
-    cr.arc(x + width - radius, y + height - radius, radius, 0, math.pi / 2)
-    cr.arc(x + radius, y + height - radius, radius, math.pi / 2, math.pi)
-    cr.arc(x + radius, y + radius, radius, math.pi, 3 * math.pi / 2)
-    cr.close_path()
 
 
 def _set_tone_class(label: Gtk.Label, tone_name: str) -> None:
@@ -150,14 +148,18 @@ class Meter(Gtk.DrawingArea):
         width = max(1, self.get_allocated_width())
         bar_h = 5
         y = max(0, (self.get_allocated_height() - bar_h) / 2)
-        _rounded(cr, 0, y, width, bar_h, bar_h / 2)
-        cr.set_source_rgb(0.152, 0.214, 0.286)
+        rounded_rect(cr, 0, y, width, bar_h, bar_h / 2)
+        cr.set_source_rgb(0.267, 0.278, 0.304)
         cr.fill()
         fill = width * self.fraction
         if fill <= 0:
             return False
-        color = _TONES.get(self.tone_name, _TONES["muted"])
-        _rounded(cr, 0, y, fill, bar_h, bar_h / 2)
+        if self.tone_name == "green":
+            _, accent = self.get_style_context().lookup_color("accent")
+            color = (accent.red, accent.green, accent.blue)
+        else:
+            color = _TONES.get(self.tone_name, _TONES["muted"])
+        rounded_rect(cr, 0, y, fill, bar_h, bar_h / 2)
         if self.tone_name == "muted":
             cr.set_source_rgba(1, 1, 1, 0.28)
         else:
@@ -190,216 +192,6 @@ def _label(text: str, *classes: str, expand: bool = False, wrap: bool = False) -
     for name in classes:
         context.add_class(name)
     return widget
-
-
-class ToolIcon(Gtk.DrawingArea):
-    """Crisp per-tool vector badge drawn with Cairo."""
-
-    def __init__(self, provider_id: str, mark: str, rgb: tuple[float, float, float], size: int = 20) -> None:
-        super().__init__()
-        self.provider_id = provider_id
-        self.mark = mark
-        self.rgb = rgb
-        self.set_size_request(size, size)
-        self.set_valign(Gtk.Align.CENTER)
-        self.set_halign(Gtk.Align.CENTER)
-        self.connect("draw", self._draw)
-
-    def set_icon(self, provider_id: str, mark: str, rgb: tuple[float, float, float]) -> None:
-        if self.provider_id == provider_id and self.mark == mark and self.rgb == rgb:
-            return
-        self.provider_id = provider_id
-        self.mark = mark
-        self.rgb = rgb
-        self.queue_draw()
-
-    def _draw(self, _widget, cr) -> bool:
-        w = self.get_allocated_width()
-        h = self.get_allocated_height()
-        size = min(w, h)
-        if size <= 2:
-            return False
-        ox = (w - size) / 2.0
-        oy = (h - size) / 2.0
-        r, g, b = self.rgb
-
-        _rounded(cr, ox, oy, size, size, max(4.0, size * 0.28))
-        cr.set_source_rgba(r, g, b, 0.28)
-        cr.fill_preserve()
-        cr.set_source_rgba(r, g, b, 0.55)
-        cr.set_line_width(1.0)
-        cr.stroke()
-
-        cx = ox + size / 2.0
-        cy = oy + size / 2.0
-        s = size * 0.34
-        cr.set_source_rgba(0.96, 0.96, 0.98, 0.96)
-        cr.set_line_cap(cairo.LINE_CAP_ROUND)
-        cr.set_line_join(cairo.LINE_JOIN_ROUND)
-
-        pid = self.provider_id
-        if pid == "cursor":
-            # Cursor isometric 3D cube mark
-            cr.set_line_width(1.35)
-            pts = [
-                (cx, cy - s * 0.92),
-                (cx + s * 0.80, cy - s * 0.46),
-                (cx + s * 0.80, cy + s * 0.46),
-                (cx, cy + s * 0.92),
-                (cx - s * 0.80, cy + s * 0.46),
-                (cx - s * 0.80, cy - s * 0.46),
-            ]
-            cr.move_to(*pts[0])
-            for px, py in pts[1:]:
-                cr.line_to(px, py)
-            cr.close_path()
-            cr.stroke()
-            # Inner cube facet
-            cr.move_to(cx, cy)
-            cr.line_to(cx + s * 0.80, cy - s * 0.46)
-            cr.move_to(cx, cy)
-            cr.line_to(cx - s * 0.80, cy - s * 0.46)
-            cr.move_to(cx, cy)
-            cr.line_to(cx, cy + s * 0.92)
-            cr.stroke()
-            # Bright top-right highlight triangle
-            cr.move_to(cx, cy - s * 0.92)
-            cr.line_to(cx + s * 0.80, cy - s * 0.46)
-            cr.line_to(cx, cy)
-            cr.close_path()
-            cr.fill()
-        elif pid == "codex":
-            # OpenAI / Codex 6-petal interlocking knot
-            cr.set_line_width(1.25)
-            ring_r = s * 0.44
-            offset = s * 0.38
-            for idx in range(6):
-                ang = idx * math.pi / 3.0 - math.pi / 2.0
-                px = cx + math.cos(ang) * offset
-                py = cy + math.sin(ang) * offset
-                cr.arc(px, py, ring_r, ang - 1.15, ang + 1.45)
-                cr.stroke()
-        elif pid == "antigravity":
-            # Antigravity sleek orbital A / lifted delta
-            cr.set_line_width(1.65)
-            cr.move_to(cx - s * 0.68, cy + s * 0.78)
-            cr.curve_to(cx - s * 0.38, cy - s * 0.15, cx - s * 0.16, cy - s * 0.82, cx, cy - s * 0.85)
-            cr.curve_to(cx + s * 0.16, cy - s * 0.82, cx + s * 0.38, cy - s * 0.15, cx + s * 0.68, cy + s * 0.78)
-            cr.stroke()
-            cr.move_to(cx - s * 0.85, cy + s * 0.35)
-            cr.curve_to(cx - s * 0.25, cy - s * 0.05, cx + s * 0.25, cy - s * 0.05, cx + s * 0.85, cy + s * 0.35)
-            cr.stroke()
-        elif pid == "claude":
-            # Claude 12-ray starburst asterisk
-            cr.set_line_width(1.35)
-            for idx in range(12):
-                ang = idx * math.pi / 6.0
-                inner = s * 0.18 if idx % 2 == 0 else s * 0.28
-                outer = s * 0.92 if idx % 2 == 0 else s * 0.72
-                cr.move_to(cx + math.cos(ang) * inner, cy + math.sin(ang) * inner)
-                cr.line_to(cx + math.cos(ang) * outer, cy + math.sin(ang) * outer)
-                cr.stroke()
-        elif pid == "gemini":
-            # Gemini 4-point concave sparkle star
-            cr.move_to(cx, cy - s * 0.95)
-            cr.curve_to(cx + s * 0.14, cy - s * 0.14, cx + s * 0.14, cy - s * 0.14, cx + s * 0.95, cy)
-            cr.curve_to(cx + s * 0.14, cy + s * 0.14, cx + s * 0.14, cy + s * 0.14, cx, cy + s * 0.95)
-            cr.curve_to(cx - s * 0.14, cy + s * 0.14, cx - s * 0.14, cy + s * 0.14, cx - s * 0.95, cy)
-            cr.curve_to(cx - s * 0.14, cy - s * 0.14, cx - s * 0.14, cy - s * 0.14, cx, cy - s * 0.95)
-            cr.close_path()
-            cr.fill()
-        elif pid == "opencode":
-            # OpenCode nested square frame + inner solid block
-            cr.set_line_width(1.5)
-            cr.rectangle(cx - s * 0.78, cy - s * 0.78, s * 1.56, s * 1.56)
-            cr.stroke()
-            cr.rectangle(cx - s * 0.32, cy - s * 0.32, s * 0.64, s * 0.64)
-            cr.fill()
-        elif pid == "copilot":
-            # GitHub Copilot visor + goggles
-            cr.set_line_width(1.45)
-            _rounded(cr, cx - s * 0.88, cy - s * 0.36, s * 1.76, s * 0.88, s * 0.40)
-            cr.stroke()
-            cr.arc(cx - s * 0.35, cy + s * 0.08, s * 0.19, 0, 2 * math.pi)
-            cr.arc(cx + s * 0.35, cy + s * 0.08, s * 0.19, 0, 2 * math.pi)
-            cr.fill()
-            cr.move_to(cx - s * 0.55, cy - s * 0.38)
-            cr.line_to(cx - s * 0.72, cy - s * 0.74)
-            cr.move_to(cx + s * 0.55, cy - s * 0.38)
-            cr.line_to(cx + s * 0.72, cy - s * 0.74)
-            cr.stroke()
-        elif pid == "cline":
-            cr.set_line_width(1.7)
-            cr.arc(cx + s * 0.12, cy, s * 0.65, 0.55, 2 * math.pi - 0.55)
-            cr.stroke()
-        elif pid == "roocode":
-            cr.set_line_width(1.6)
-            cr.move_to(cx - s * 0.50, cy + s * 0.72)
-            cr.line_to(cx - s * 0.50, cy - s * 0.72)
-            cr.line_to(cx + s * 0.35, cy - s * 0.72)
-            cr.arc(cx + s * 0.20, cy - s * 0.34, s * 0.38, -math.pi / 2, math.pi / 2)
-            cr.line_to(cx - s * 0.50, cy + s * 0.04)
-            cr.stroke()
-            cr.move_to(cx + s * 0.05, cy + s * 0.04)
-            cr.line_to(cx + s * 0.62, cy + s * 0.72)
-            cr.stroke()
-        elif pid == "kilocode":
-            cr.set_line_width(1.7)
-            cr.move_to(cx - s * 0.48, cy - s * 0.72)
-            cr.line_to(cx - s * 0.48, cy + s * 0.72)
-            cr.stroke()
-            cr.move_to(cx + s * 0.52, cy - s * 0.72)
-            cr.line_to(cx - s * 0.35, cy)
-            cr.line_to(cx + s * 0.52, cy + s * 0.72)
-            cr.stroke()
-        elif pid == "windsurf":
-            cr.set_line_width(1.6)
-            cr.move_to(cx - s * 0.82, cy - s * 0.25)
-            cr.curve_to(cx - s * 0.30, cy - s * 0.75, cx + s * 0.25, cy + s * 0.25, cx + s * 0.82, cy - s * 0.25)
-            cr.stroke()
-            cr.move_to(cx - s * 0.82, cy + s * 0.35)
-            cr.curve_to(cx - s * 0.30, cy - s * 0.15, cx + s * 0.25, cy + s * 0.85, cx + s * 0.82, cy + s * 0.35)
-            cr.stroke()
-        elif pid == "aider":
-            cr.move_to(cx + s * 0.18, cy - s * 0.88)
-            cr.line_to(cx - s * 0.52, cy + s * 0.08)
-            cr.line_to(cx + s * 0.04, cy + s * 0.08)
-            cr.line_to(cx - s * 0.18, cy + s * 0.88)
-            cr.line_to(cx + s * 0.52, cy - s * 0.08)
-            cr.line_to(cx - s * 0.04, cy - s * 0.08)
-            cr.close_path()
-            cr.fill()
-        elif pid == "continue":
-            cr.set_line_width(1.6)
-            cr.move_to(cx - s * 0.65, cy - s * 0.52)
-            cr.line_to(cx - s * 0.05, cy)
-            cr.line_to(cx - s * 0.65, cy + s * 0.52)
-            cr.stroke()
-            cr.move_to(cx + s * 0.05, cy - s * 0.52)
-            cr.line_to(cx + s * 0.65, cy)
-            cr.line_to(cx + s * 0.05, cy + s * 0.52)
-            cr.stroke()
-        elif pid == "kiro":
-            cr.move_to(cx, cy - s * 0.88)
-            cr.line_to(cx + s * 0.72, cy)
-            cr.line_to(cx, cy + s * 0.88)
-            cr.line_to(cx - s * 0.72, cy)
-            cr.close_path()
-            cr.fill()
-        elif pid == "qwen":
-            cr.set_line_width(1.6)
-            cr.arc(cx, cy - s * 0.06, s * 0.64, 0, 2 * math.pi)
-            cr.stroke()
-            cr.move_to(cx + s * 0.25, cy + s * 0.28)
-            cr.line_to(cx + s * 0.78, cy + s * 0.78)
-            cr.stroke()
-        else:
-            cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-            cr.set_font_size(size * 0.56)
-            ext = cr.text_extents(self.mark or "•")
-            cr.move_to(cx - (ext.width / 2.0 + ext.x_bearing), cy - (ext.height / 2.0 + ext.y_bearing))
-            cr.show_text(self.mark or "•")
-        return False
 
 
 def _surface_tint(rgb: tuple[float, float, float], strength: float) -> tuple[float, float, float]:
@@ -469,8 +261,8 @@ class _WindowRow:
             remain = format_remaining(window.resets_at) or ""
             if self.remain_label.get_text() != remain:
                 self.remain_label.set_text(remain)
-                self.remain_label.set_tooltip_text(f"配额重置 · {remain}" if remain else None)
-                self.remain_label.get_accessible().set_name(f"配额重置 {remain}" if remain else "")
+                self.remain_label.set_tooltip_text(tr("配额重置") + f" · {remain}" if remain else None)
+                self.remain_label.get_accessible().set_name(tr("配额重置") + f" {remain}" if remain else "")
         if self.sub_label is not None and window.detail:
             if self.sub_label.get_text() != window.detail:
                 self.sub_label.set_text(window.detail)
@@ -507,16 +299,16 @@ class ToolCard(Gtk.EventBox):
             | Gdk.EventMask.LEAVE_NOTIFY_MASK
         )
         grip = _label("⋮", "muted")
-        grip.set_tooltip_text("按住上下拖动排序")
+        grip.set_tooltip_text(tr("按住上下拖动排序"))
         self.drag_handle.add(grip)
         self.drag_handle.connect("enter-notify-event", self._on_grip_enter)
         self.drag_handle.connect("leave-notify-event", self._on_grip_leave)
         self.head.pack_start(self.drag_handle, False, False, 0)
 
-        self._icon = ToolIcon(provider_id, "", rgb)
+        self._icon = ToolIcon(provider_id, size=22)
         self.head.pack_start(self._icon, False, False, 0)
 
-        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, valign=Gtk.Align.CENTER)
         self._title_label = _label("", "tool-name", expand=True)
         identity.pack_start(self._title_label, False, False, 0)
         self._account_label = _label("", "account-name")
@@ -530,7 +322,7 @@ class ToolCard(Gtk.EventBox):
         self.hide_button = Gtk.Button(label="×")
         self.hide_button.get_style_context().add_class("flat")
         self.hide_button.get_style_context().add_class("card-dismiss")
-        self.hide_button.set_tooltip_text("隐藏此工具")
+        self.hide_button.set_tooltip_text(tr("隐藏此工具"))
         self.head.pack_end(self.hide_button, False, False, 0)
 
         self.body.pack_start(self.head, False, False, 0)
@@ -558,7 +350,7 @@ class ToolCard(Gtk.EventBox):
     def update(self, snap: ProviderSnapshot, show_used: bool, show_all: bool) -> bool:
         """Update card contents in-place. Returns True when row structure changed."""
         self.set_tooltip_text(snap.source or None)
-        self._icon.set_icon(snap.id.partition(":")[0], snap.mark, self.rgb)
+        self._icon.set_icon(snap.id, snap.mark)
         title = snap.name
         if self._title_label.get_text() != title:
             self._title_label.set_text(title)
@@ -620,13 +412,13 @@ class ToolCard(Gtk.EventBox):
         if width <= 0 or height <= 0:
             return False
         red, green, blue = self.rgb
-        _rounded(cr, 0.5, 0.5, width - 1, height - 1, 11)
+        rounded_rect(cr, 0.5, 0.5, width - 1, height - 1, 11)
         cr.set_source_rgb(*_surface_tint(self.rgb, 0.11))
         cr.fill_preserve()
         if self._dragged:
             cr.set_source_rgba(red, green, blue, 0.85)
         else:
-            cr.set_source_rgb(0.152, 0.222, 0.313)
+            cr.set_source_rgb(0.257, 0.268, 0.291)
         cr.set_line_width(1)
         cr.stroke()
         return False
@@ -642,12 +434,19 @@ class UsageDock(Gtk.Window):
         super().__init__(title="OpenUsage")
         self.get_style_context().add_class("usage-window")
         self.settings = settings or load_settings()
+        set_language(self.settings.language)
         if settings is None:
             self.settings.autostart = desktop.autostart_enabled()
         self._present = present
         self._persist_geometry = persist_geometry
         self._press: tuple[float, float, int, int] | None = None
         self._dragging = False
+        self._summary_mode = "full"
+        self._click_timer = 0
+        self._double_click = False
+        self._summary_signature = None
+        self._edge_press = False
+        self._drag_origin = (0, 0)
         self._reorder: dict | None = None
         self._auto_scroll_id = 0
         self._cards: Gtk.Box | None = None
@@ -694,7 +493,8 @@ class UsageDock(Gtk.Window):
         self.set_decorated(False)
         self.set_keep_above(True)
         if not _MACOS:
-            self.set_wmclass("openusage", "OpenUsage")
+            if not _WINDOWS:
+                self.set_wmclass("openusage", "OpenUsage")
             try:
                 self.set_icon_from_file(str(APP_ICON))
             except GLib.Error:
@@ -707,13 +507,21 @@ class UsageDock(Gtk.Window):
         # Quartz hides utility windows when another application gets focus.
         self.set_type_hint(Gdk.WindowTypeHint.DOCK if _MACOS else Gdk.WindowTypeHint.UTILITY)
         self.set_resizable(True)
-        self.set_default_size(self.settings.width, self.settings.height)
-        geometry = Gdk.Geometry()
-        geometry.min_width = 220
-        geometry.min_height = 180
-        self.set_geometry_hints(None, geometry, Gdk.WindowHints.MIN_SIZE)
+        self.set_default_size(_window_width(self.settings.width), self.settings.height)
+        self._set_minimum()
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                        | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.connect("button-press-event", self._on_edge_press)
+        self.connect("motion-notify-event", self._on_motion)
+        self.connect("button-release-event", self._on_release)
         self.connect("configure-event", self._on_configure)
+        self.connect("size-allocate", self._on_summary_size)
         self.set_role("usage-dock")
+
+    def _set_minimum(self) -> None:
+        geometry = Gdk.Geometry()
+        geometry.min_width, geometry.min_height = (80, 36) if self._mini else (220, 180)
+        self.set_geometry_hints(None, geometry, Gdk.WindowHints.MIN_SIZE)
 
     def _schedule_save(self) -> None:
         if not self._persist_geometry:
@@ -728,6 +536,7 @@ class UsageDock(Gtk.Window):
         return False
 
     def _on_destroy(self, _widget) -> None:
+        self._cancel_click()
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
@@ -745,7 +554,7 @@ class UsageDock(Gtk.Window):
     def _on_configure(self, _widget, event) -> bool:
         if not self._persist_geometry:
             return False
-        if event.width < 80 or event.height < 80:
+        if event.width < 80 or (not self._mini and event.height < 80):
             return False
         changed = False
         is_fitted_size = (
@@ -756,7 +565,7 @@ class UsageDock(Gtk.Window):
                 and abs(event.height - self._fitting_target[1]) <= 2
             )
         )
-        if not is_fitted_size:
+        if not self._mini and not is_fitted_size:
             self._fitting_target = None
             if event.width != self.settings.width or event.height != self.settings.height:
                 self.settings.width = int(event.width)
@@ -788,24 +597,46 @@ class UsageDock(Gtk.Window):
         if width <= 0 or height <= 0:
             return False
         cr.save()
-        _rounded(cr, 0, 0, width, height, 16)
-        cr.set_source_rgb(0.041, 0.066, 0.100)
+        rounded_rect(cr, 0, 0, width, height, 16)
+        background = cairo.LinearGradient(0, 0, width * 0.35, height)
+        _, top = widget.get_style_context().lookup_color("sky")
+        background.add_color_stop_rgb(0, top.red, top.green, top.blue)
+        background.add_color_stop_rgb(1, 0.083, 0.091, 0.112)
+        cr.set_source(background)
         cr.fill()
-        _rounded(cr, 0.5, 0.5, width - 1, height - 1, 15.5)
-        cr.set_source_rgb(0.161, 0.222, 0.302)
+        rounded_rect(cr, 0.5, 0.5, width - 1, height - 1, 15.5)
+        cr.set_source_rgb(0.32, 0.33, 0.36)
         cr.set_line_width(1)
         cr.stroke()
         cr.restore()
         return False
 
     def _apply_css(self) -> None:
-        provider = Gtk.CssProvider()
-        provider.load_from_data(CSS)
+        self._css_provider = Gtk.CssProvider()
+        self._load_palette()
         Gtk.StyleContext.add_provider_for_screen(
             self.get_screen(),
-            provider,
+            self._css_provider,
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
         )
+
+    def _load_palette(self) -> None:
+        _, accent = PALETTES[self.settings.palette]
+        self._css_provider.load_from_data(stylesheet(accent))
+
+    def _palette_title(self) -> str:
+        name, _ = PALETTES[self.settings.palette]
+        return f"{tr('主题')} · {tr(name)}"
+
+    def _on_palette(self, _button, key: str) -> None:
+        if key == self.settings.palette:
+            return
+        self.settings.palette = key
+        self._load_palette()
+        self._paint_segment(self.palette_buttons, key)
+        self.palette_title.set_text(self._palette_title())
+        self.queue_draw()
+        self._schedule_save()
 
     def _build_settings_page(self) -> Gtk.ScrolledWindow:
         scroll = Gtk.ScrolledWindow()
@@ -837,52 +668,68 @@ class UsageDock(Gtk.Window):
             row.pack_end(control, True, True, 0)
             return row
 
+        language = self._segment([("zh", "中文"), ("en", "English")], self.settings.language, self._on_language)
+        appearance = section()
+        appearance.pack_start(field(tr("语言"), language), False, False, 0)
+        self.palette_buttons = self._segment(
+            [(key, "●") for key in PALETTES], self.settings.palette, self._on_palette
+        )
+        for button in self.palette_buttons.get_children():
+            name, color = PALETTES[button.option_key]
+            button.get_child().set_markup(f'<span foreground="{color}" size="large">●</span>')
+            button.set_tooltip_text(tr(name))
+            button.get_accessible().set_name(tr(name))
+        palette_row = field(self._palette_title(), self.palette_buttons)
+        self.palette_title = palette_row.get_children()[0]
+        self.palette_title.set_tooltip_text(None)
+        appearance.pack_start(palette_row, False, False, 0)
+
         self._account_panel = AccountPanel(self._accounts_changed, self._settings_error)
         section().pack_start(self._account_panel, False, False, 0)
 
-        display = section("显示")
+        display = section(tr("显示设置"))
         self.used_buttons = self._segment(
-            _USAGE_MODES,
+            [("used", tr("已用")), ("left", tr("剩余"))],
             self._usage_mode(),
             self._on_mode,
         )
-        display.pack_start(field("百分比显示", self.used_buttons), False, False, 0)
+        display.pack_start(field(tr("百分比显示"), self.used_buttons), False, False, 0)
 
         self.density_buttons = self._segment(
-            [("compact", "紧凑"), ("detailed", "详细")],
+            [("compact", tr("紧凑")), ("detailed", tr("详细"))],
             self.settings.density,
             self._on_density,
         )
-        display.pack_start(field("卡片密度", self.density_buttons), False, False, 0)
+        display.pack_start(field(tr("卡片密度"), self.density_buttons), False, False, 0)
 
-        self.hide_empty_check = Gtk.CheckButton(label="隐藏暂无用量的工具")
+        self.hide_empty_check = Gtk.CheckButton(label=tr("隐藏暂无用量的工具"))
         self.hide_empty_check.set_active(self.settings.hide_empty)
         self.hide_empty_check.connect("toggled", self._on_hide_empty)
         display.pack_start(self.hide_empty_check, False, False, 0)
 
-        behavior = section("刷新与启动")
-        behavior.pack_start(_label("刷新间隔", "field-label"), False, False, 0)
+        behavior = section(tr("刷新与启动"))
+        behavior.pack_start(_label(tr("刷新间隔"), "field-label"), False, False, 0)
         interval = str(self.settings.refresh_seconds)
         if interval not in {"5", "15", "30", "60"}:
             interval = "15"
         self.refresh_buttons = self._segment(
-            [("5", "5秒"), ("15", "15秒"), ("30", "30秒"), ("60", "60秒")],
+            [("5", tr("5秒")), ("15", tr("15秒")), ("30", tr("30秒")), ("60", tr("60秒"))],
             interval,
             self._on_interval,
         )
         behavior.pack_start(self.refresh_buttons, False, False, 0)
 
-        self.autostart = Gtk.CheckButton(label="登录后自动打开" if _MACOS else "开机时挂到桌面")
+        self.autostart = Gtk.CheckButton(label=tr("登录后自动打开"))
         self.autostart.set_active(self.settings.autostart)
         self.autostart.connect("toggled", self._on_autostart)
         behavior.pack_start(self.autostart, False, False, 0)
 
         tools = section()
         title_row = Gtk.Box(spacing=6)
-        title_row.pack_start(_label("工具", "section", expand=True), True, True, 0)
-        add_tool = Gtk.Button(label="导入 JSON")
+        title_row.pack_start(_label(tr("工具"), "section", expand=True), True, True, 0)
+        add_tool = Gtk.Button(label=tr("导入 JSON"))
         add_tool.get_style_context().add_class("seg")
-        add_tool.set_tooltip_text("用 JSON 文件添加自定义用量来源")
+        add_tool.set_tooltip_text(tr("用 JSON 文件添加自定义用量来源"))
         add_tool.connect("clicked", self._import_tool)
         title_row.pack_end(add_tool, False, False, 0)
         tools.pack_start(title_row, False, False, 0)
@@ -898,6 +745,7 @@ class UsageDock(Gtk.Window):
         row.set_homogeneous(True)
         for key, text in options:
             button = Gtk.Button(label=text)
+            button.option_key = key
             button.get_style_context().add_class("seg")
             if key == active:
                 button.get_style_context().add_class("on")
@@ -909,7 +757,7 @@ class UsageDock(Gtk.Window):
         """Return (id, name, mark) for all locally detected providers plus any hidden ids."""
         seen = {
             snap.id: (f"{snap.name} · {snap.account}" if snap.account else snap.name, snap.mark)
-            for snap in self._snaps
+            for snap in map(localized_snapshot, self._snaps)
         }
         for ident in self.settings.hidden or []:
             seen.setdefault(ident, (ident, "•"))
@@ -948,7 +796,7 @@ class UsageDock(Gtk.Window):
             row = Gtk.Box(spacing=6)
             row.get_style_context().add_class("tool-row")
             tool = ident.partition(":")[0]
-            row.pack_start(ToolIcon(tool, mark, accent_for(tool), size=16), False, False, 0)
+            row.pack_start(ToolIcon(tool, mark, size=18), False, False, 0)
             tool_name = _label(name, expand=True)
             tool_name.set_tooltip_text(name)
             row.pack_start(tool_name, True, True, 0)
@@ -959,8 +807,8 @@ class UsageDock(Gtk.Window):
                 entry.set_width_chars(6)
                 entry.set_max_width_chars(7)
                 entry.set_max_length(10)
-                entry.set_placeholder_text("预算 $")
-                entry.set_tooltip_text("设置 7 天预算（美元），填后显示进度条")
+                entry.set_placeholder_text(tr("预算 $"))
+                entry.set_tooltip_text(tr("设置 7 天预算（美元），填后显示进度条"))
                 entry.set_input_purpose(Gtk.InputPurpose.NUMBER)
                 if ident in budgets:
                     val = budgets[ident]
@@ -969,7 +817,7 @@ class UsageDock(Gtk.Window):
                 entry.connect("activate", self._on_budget_commit, ident)
                 entry.connect("focus-out-event", self._on_budget_focus_out, ident)
                 row.pack_start(entry, False, False, 0)
-            btn = Gtk.Button(label="显示" if shown else "已隐藏")
+            btn = Gtk.Button(label=tr("显示") if shown else tr("已隐藏"))
             btn.get_style_context().add_class("pill")
             if shown:
                 btn.get_style_context().add_class("on")
@@ -979,18 +827,8 @@ class UsageDock(Gtk.Window):
         self._tools_box.show_all()
 
     def _paint_segment(self, row: Gtk.Box, active: str) -> None:
-        labels = {
-            "已用": "used",
-            "剩余": "left",
-            "紧凑": "compact",
-            "详细": "detailed",
-            "5秒": "5",
-            "15秒": "15",
-            "30秒": "30",
-            "60秒": "60",
-        }
         for button in row.get_children():
-            key = labels.get(button.get_label(), "")
+            key = button.option_key
             context = button.get_style_context()
             if key == active:
                 context.add_class("on")
@@ -1012,6 +850,22 @@ class UsageDock(Gtk.Window):
             self._fill_cards()
         self.refresh(force=True)
 
+    def _on_language(self, _button, key: str) -> None:
+        if self.settings.language == key:
+            return
+        self.settings.language = key
+        set_language(key)
+        self._schedule_save()
+        self._tools_sig = None
+        self._card_map.clear()
+        self._empty_panel = self._empty_label = None
+        for child in self.root.get_children():
+            child.destroy()
+        self._settings_open = False
+        self._build_frame()
+        self._toggle_settings(True)
+        self._fill_cards()
+
     def _on_mode(self, _button, key: str) -> None:
         if key == self._usage_mode():
             return
@@ -1022,10 +876,10 @@ class UsageDock(Gtk.Window):
 
     def _import_tool(self, _button) -> None:
         chooser = Gtk.FileChooserNative.new(
-            "导入工具 JSON", self, Gtk.FileChooserAction.OPEN, "导入", "取消",
+            tr("导入工具 JSON"), self, Gtk.FileChooserAction.OPEN, tr("导入"), tr("取消"),
         )
         json_files = Gtk.FileFilter()
-        json_files.set_name("JSON 文件")
+        json_files.set_name(tr("JSON 文件"))
         json_files.add_pattern("*.json")
         json_files.add_pattern("*.JSON")
         chooser.add_filter(json_files)
@@ -1037,12 +891,13 @@ class UsageDock(Gtk.Window):
         try:
             snap = import_feed(Path(filename), {provider.id for provider in iter_providers()})
         except (OSError, ValueError, TypeError) as exc:
-            self._settings_error("无法导入工具", str(exc))
+            self._settings_error(tr("无法导入工具"), str(exc))
             return
         self._unhide(None, snap.id)
         self._toggle_settings(False)
 
     def _on_density(self, _button, key: str) -> None:
+        self.settings.expanded = False
         self.settings.density = key
         self._schedule_save()
         self._sync_segments()
@@ -1074,7 +929,7 @@ class UsageDock(Gtk.Window):
             desktop.set_autostart(enabled)
         except OSError as exc:
             button.set_active(self.settings.autostart)
-            self._settings_error("无法更改自动启动设置", str(exc))
+            self._settings_error(tr("无法更改自动启动设置"), str(exc))
             return
         self.settings.autostart = enabled
         self._schedule_save()
@@ -1082,10 +937,11 @@ class UsageDock(Gtk.Window):
     def _settings_error(self, title: str, detail: str) -> None:
         dialog = Gtk.MessageDialog(
             transient_for=self, modal=True, message_type=Gtk.MessageType.ERROR,
-            buttons=Gtk.ButtonsType.CLOSE, text=title,
+            buttons=Gtk.ButtonsType.NONE, text=title,
         )
         style_dialog(dialog)
-        dialog.format_secondary_text(detail)
+        dialog.add_button(tr("关闭"), Gtk.ResponseType.CLOSE)
+        dialog.format_secondary_text(tr(detail))
         dialog.run()
         dialog.destroy()
 
@@ -1224,9 +1080,8 @@ class UsageDock(Gtk.Window):
 
     def _title_text(self) -> str:
         if self._settings_open:
-            return "设置"
-        arrow = "⌄" if self.settings.expanded else "›"
-        return f"用量概览  {arrow}"
+            return tr("设置")
+        return "OpenUsage"
 
     def _build_frame(self) -> None:
         top = Gtk.Box(spacing=5)
@@ -1241,7 +1096,7 @@ class UsageDock(Gtk.Window):
         grip.connect("button-release-event", self._on_release)
         grip.connect("motion-notify-event", self._on_motion)
         self._title_widget = _label(self._title_text(), "title", expand=True)
-        self._title_widget.set_tooltip_text("拖动这里移动窗口，点击展开。卡片左侧 ⋮ 可上下拖动排序")
+        self._title_widget.set_tooltip_text(tr("单击收为横条，双击切换迷你窗。拖动可跨屏移动"))
         identity = Gtk.Box(spacing=7)
         if badge := _app_badge():
             identity.pack_start(badge, False, False, 0)
@@ -1251,20 +1106,20 @@ class UsageDock(Gtk.Window):
 
         refresh = Gtk.Button(label="↻")
         refresh.get_style_context().add_class("flat")
-        refresh.set_tooltip_text("立即刷新用量")
-        refresh.get_accessible().set_name("立即刷新用量")
+        refresh.set_tooltip_text(tr("立即刷新用量"))
+        refresh.get_accessible().set_name(tr("立即刷新用量"))
         refresh.connect("clicked", lambda *_: self.refresh(force=True))
         top.pack_start(refresh, False, False, 0)
         self._gear_button = Gtk.Button(label="⚙")
         self._gear_button.get_style_context().add_class("flat")
-        self._gear_button.set_tooltip_text("用量设置")
-        self._gear_button.get_accessible().set_name("用量设置")
+        self._gear_button.set_tooltip_text(tr("用量设置"))
+        self._gear_button.get_accessible().set_name(tr("用量设置"))
         self._gear_button.connect("clicked", self._open_settings)
         top.pack_start(self._gear_button, False, False, 0)
         close = Gtk.Button(label="×")
         close.get_style_context().add_class("flat")
-        close.set_tooltip_text("退出 OpenUsage")
-        close.get_accessible().set_name("退出 OpenUsage")
+        close.set_tooltip_text(tr("退出 OpenUsage"))
+        close.get_accessible().set_name(tr("退出 OpenUsage"))
         close.connect("clicked", lambda *_: self.close())
         top.pack_start(close, False, False, 0)
         self.root.pack_start(top, False, False, 0)
@@ -1276,7 +1131,7 @@ class UsageDock(Gtk.Window):
 
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_overlay_scrolling(not _MACOS)
+        scroll.set_overlay_scrolling(True)
         scroll.set_propagate_natural_height(True)
         scroll.set_min_content_height(80)
         scroll.set_max_content_height(720)
@@ -1301,12 +1156,145 @@ class UsageDock(Gtk.Window):
         resize.set_halign(Gtk.Align.END)
         resize.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
         handle = _label("◢", "muted")
-        handle.set_tooltip_text("拖动调整大小")
+        handle.set_tooltip_text(tr("拖动调整大小"))
         resize.add(handle)
         resize.connect("button-press-event", self._begin_resize)
         self.root.pack_start(resize, False, False, 0)
+        self._full_widgets = (top, self._stack, resize)
+        self._mini_row = Gtk.Box(spacing=6)
+        if badge := _app_badge():
+            self._mini_row.pack_start(badge, False, False, 0)
+        self._summary_scroll = Gtk.ScrolledWindow()
+        self._summary_scroll.set_shadow_type(Gtk.ShadowType.NONE)
+        self._summary_scroll.connect("scroll-event", self._scroll_summary)
+        self._summary_items = Gtk.Box(spacing=6)
+        self._summary_scroll.add(self._summary_items)
+        self._mini_row.pack_start(self._summary_scroll, True, True, 0)
+        self.root.pack_start(self._mini_row, True, True, 0)
+        self._mini_row.show_all()
+        self._mini_row.set_no_show_all(True)
+        self._mini_row.hide()
         if self._present:
             self.show_all()
+
+    def _scroll_summary(self, scroll, event) -> bool:
+        if not self._strip:
+            return False
+        adjustment = scroll.get_hadjustment()
+        if event.direction == Gdk.ScrollDirection.SMOOTH:
+            _, dx, dy = event.get_scroll_deltas()
+            step = dx if abs(dx) > abs(dy) else dy
+        else:
+            step = -1 if event.direction in (Gdk.ScrollDirection.UP, Gdk.ScrollDirection.LEFT) else 1
+        adjustment.set_value(adjustment.get_value() + step * 54)
+        return True
+
+    @property
+    def _mini(self) -> bool:
+        return self._summary_mode != "full"
+
+    @property
+    def _strip(self) -> bool:
+        return self._summary_mode == "strip"
+
+    def _update_mini(self, snaps: list[ProviderSnapshot]) -> None:
+        values = [summary_value(snap, self.settings.usage_show_used) for snap in snaps]
+        signature = (self._strip, self._full_size[0], values,
+                     [(snap.id, snap.name, snap.account, snap.mark) for snap in snaps])
+        if signature == self._summary_signature:
+            return
+        self._summary_signature = signature
+        items = self._summary_items
+        for child in items.get_children():
+            child.destroy()
+        items.set_orientation(Gtk.Orientation.HORIZONTAL if self._strip else Gtk.Orientation.VERTICAL)
+        items.set_spacing(6 if self._strip else 4)
+        if not snaps:
+            items.add(Gtk.Label(label="—"))
+        space = (self._full_size[0] - 56) // max(1, len(snaps))
+        stacked = self._strip and space < 59
+        for snap, (value, detail, color) in zip(snaps, values):
+            tool = snap.id.partition(":")[0]
+            row = Gtk.Box(spacing=2 if stacked else 5)
+            if stacked:
+                row.set_orientation(Gtk.Orientation.VERTICAL)
+            if self._strip:
+                row.set_halign(Gtk.Align.CENTER)
+            row.set_valign(Gtk.Align.CENTER)
+            row.pack_start(ToolIcon(tool, snap.mark, size=18), False, False, 0)
+            if self._strip and space >= 116:
+                name = _label(snap.name, "quota-window")
+                name.set_max_width_chars(max(5, (space - 65) // 8))
+                row.pack_start(name, False, False, 0)
+            label = Gtk.Label(label=value)
+            label.get_style_context().add_class("quota-number")
+            label.set_xalign(0.5 if stacked else 1)
+            _set_tone_class(label, color)
+            row.pack_end(label, False, False, 0)
+            title = " · ".join(filter(None, (snap.name, localized_snapshot(snap).account, detail)))
+            row.set_tooltip_text(title)
+            row.get_accessible().set_name(title)
+            items.pack_start(row, self._strip, True, 0)
+        items.show_all()
+        self._mini_row.set_tooltip_text(tr("单击还原 · 双击切换迷你窗 · 滚动查看更多"))
+        self._fit_summary()
+
+    def _fit_summary(self) -> None:
+        # The viewport must reserve the entire widest row in the vertical list.
+        scroll = self._summary_scroll
+        scroll.set_min_content_height(-1)
+        if self._strip:
+            scroll.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER)
+            self._resize_summary(self._full_size[0], self.root.get_preferred_height()[1])
+            return
+
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_overlay_scrolling(False)
+        monitor = self.get_display().get_monitor_at_window(self.get_window())
+        content_height = self._summary_items.get_preferred_height()[1]
+        if monitor is not None:
+            # Measure the frame separately so the last row clears the rounded edge.
+            frame_height = self.root.get_preferred_height()[0]
+            available = max(1, monitor.get_workarea().height - frame_height - 16)
+            content_height = min(content_height, available)
+        scroll.set_min_content_height(content_height)
+        size = self.root.get_preferred_size()[1]
+        self._resize_summary(size.width, size.height)
+
+    def _on_summary_size(self, _widget, allocation) -> None:
+        # Keep the finalized allocation inside the current display.
+        if not self._mini or self._dragging or not self.get_mapped():
+            return
+        monitor = self.get_display().get_monitor_at_window(self.get_window())
+        if monitor is not None:
+            self._move_inside(monitor, *self.get_position(), allocation.width, allocation.height)
+
+    def _resize_summary(self, width: int, height: int) -> None:
+        width = _window_width(width)
+        x, y = self.get_position()
+        monitor = self.get_display().get_monitor_at_window(self.get_window())
+        self._fitting_target = (width, height)
+        self.resize(width, height)
+        if monitor is not None:
+            self._move_inside(monitor, x, y, width, height)
+
+    def _set_summary(self, mode: str) -> None:
+        if not self._mini:
+            self._full_size = tuple(self.get_size())
+        self._summary_mode = mode
+        for widget in self._full_widgets:
+            widget.set_no_show_all(self._mini)
+            widget.set_visible(not self._mini)
+        self._mini_row.set_visible(self._mini)
+        self._set_minimum()
+        self._summary_signature = None
+        if self._mini:
+            self._summary_scroll.get_hadjustment().set_value(0)
+            self._summary_scroll.get_vadjustment().set_value(0)
+            self._update_mini(self._shown_snaps())
+        else:
+            self._resize_summary(*self._full_size)
+            self._fit_height()
 
     def _toggle_settings(self, open_state: bool | None = None) -> None:
         target = (not self._settings_open) if open_state is None else open_state
@@ -1314,7 +1302,7 @@ class UsageDock(Gtk.Window):
             return
         self._settings_open = target
         ctx = self._gear_button.get_style_context()
-        control_label = "返回用量概览" if target else "用量设置"
+        control_label = tr("返回 OpenUsage") if target else tr("用量设置")
         self._gear_button.set_label("←" if target else "⚙")
         self._gear_button.set_tooltip_text(control_label)
         self._gear_button.get_accessible().set_name(control_label)
@@ -1345,6 +1333,8 @@ class UsageDock(Gtk.Window):
         if self._cards is None:
             return
         snaps = self._shown_snaps()
+        if self._mini:
+            self._update_mini(snaps)
         show_used = self.settings.usage_show_used
         show_all = self.settings.expanded or self.settings.density == "detailed"
         structure_changed = False
@@ -1356,19 +1346,19 @@ class UsageDock(Gtk.Window):
                 del self._card_map[ident]
                 structure_changed = True
             if self._fetching and not self._snaps:
-                text = "正在读取用量…"
+                text = tr("正在读取用量…")
             elif self._snaps_by_id.get("codex") and self._snaps_by_id["codex"].auth_status == "signed-out":
-                text = "本机 Codex 尚未登录。可在账号设置里完成登录，或添加独立账号。"
+                text = tr("本机 Codex 尚未登录。可在账号设置里完成登录，或添加独立账号。")
             elif self._snaps:
-                text = "当前没有可显示的用量"
+                text = tr("当前没有可显示的用量")
             else:
-                text = "请先在对应的 AI 工具中登录，或到账号设置查看本机 Codex。"
+                text = tr("请先在对应的 AI 工具中登录，或到账号设置查看本机 Codex。")
             if self._empty_label is None:
                 self._empty_label = _label(text, "muted", expand=True, wrap=True)
                 self._empty_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
                 self._empty_panel.get_style_context().add_class("settings-section")
                 self._empty_panel.pack_start(self._empty_label, False, False, 0)
-                accounts = Gtk.Button(label="查看账号设置", halign=Gtk.Align.START)
+                accounts = Gtk.Button(label=tr("查看账号设置"), halign=Gtk.Align.START)
                 accounts.get_style_context().add_class("seg")
                 accounts.connect("clicked", lambda *_: self._toggle_settings(True))
                 self._empty_panel.pack_start(accounts, False, False, 0)
@@ -1397,6 +1387,7 @@ class UsageDock(Gtk.Window):
                 structure_changed = True
 
         for snap in snaps:
+            snap = localized_snapshot(snap)
             card = self._card_map.get(snap.id)
             if card is None:
                 card = self._make_card(snap)
@@ -1430,7 +1421,7 @@ class UsageDock(Gtk.Window):
         rgb = self._reorder.get("rgb", (0.45, 0.66, 0.98))
         red, green, blue = rgb
         cr.save()
-        _rounded(cr, 4, y - 1.5, width - 8, 3.0, 1.5)
+        rounded_rect(cr, 4, y - 1.5, width - 8, 3.0, 1.5)
         cr.set_source_rgba(red, green, blue, 0.95)
         cr.fill()
         cr.arc(6, y, 3.5, 0, 2 * math.pi)
@@ -1587,7 +1578,7 @@ class UsageDock(Gtk.Window):
         return [card for card in self._cards.get_children() if isinstance(card, ToolCard)]
 
     def _fit_height(self) -> None:
-        if self._settings_open or self.settings.user_sized or not self._present or self._cards is None:
+        if self._mini or self._settings_open or self.settings.user_sized or not self._present or self._cards is None:
             return
         if self._fit_queued:
             return
@@ -1596,19 +1587,16 @@ class UsageDock(Gtk.Window):
 
     def _fit_height_now(self) -> bool:
         self._fit_queued = False
-        if self._settings_open or self.settings.user_sized or self.get_window() is None or self._cards is None:
+        if self._mini or self._settings_open or self.settings.user_sized or self.get_window() is None or self._cards is None:
             return False
         cur_w, cur_h = self.get_size()
-        width = max(cur_w, self.settings.width)
+        width = _window_width(max(cur_w, self.settings.width))
         avail_w = max(180, width - 32)
         _minimum, content = self._cards.get_preferred_height_for_width(avail_w)
-        screen = self.get_screen()
-        if _MACOS:
-            display = self.get_display()
-            monitor = display.get_monitor_at_window(self.get_window())
-            geo = monitor.get_workarea()
-        else:
-            geo = screen.get_monitor_geometry(screen.get_primary_monitor())
+        monitor = self.get_display().get_monitor_at_window(self.get_window())
+        if monitor is None:
+            return False
+        geo = monitor.get_workarea()
         height = min(max(content + 64, 220), max(220, geo.height - 72))
         if self._scroll is not None:
             self._scroll.set_max_content_height(max(160, height - 64))
@@ -1638,52 +1626,96 @@ class UsageDock(Gtk.Window):
         )
         return True
 
-    def _on_press(self, _widget, event) -> bool:
+    def _on_edge_press(self, widget, event) -> bool:
+        left, top = self.get_position()
+        x, y = event.x_root - left, event.y_root - top
+        width, height = self.get_size()
+        if not self._mini and min(x, y, width - x, height - y) > 9:
+            return False
+        return self._on_press(widget, event)
+
+    def _on_press(self, widget, event) -> bool:
         if event.button != 1:
             return False
+        self._cancel_click()
+        self._double_click = event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS
+        self._edge_press = widget is self and not self._mini
+        self._drag_origin = tuple(self.get_position())
         self._press = (event.x_root, event.y_root, event.time, event.button)
         self._dragging = False
         return True
 
     def _on_motion(self, _widget, event) -> bool:
-        if not self._press or self._dragging:
-            return False
-        dx = event.x_root - self._press[0]
-        dy = event.y_root - self._press[1]
-        if dx * dx + dy * dy < 16:
+        if not self._press:
             return False
         x_root, y_root, press_time, button = self._press
-        self._press = None
-        self._dragging = False
+        dx, dy = event.x_root - x_root, event.y_root - y_root
+        if not self._dragging and dx * dx + dy * dy < 16:
+            return True
         self._anchored = True
         self.settings.user_placed = True
-        self.begin_move_drag(button, int(x_root), int(y_root), press_time)
+        if _MACOS:
+            # Quartz's built-in drag can stop at the current display's menu bar.
+            self._dragging = True
+            self.move(round(self._drag_origin[0] + dx), round(self._drag_origin[1] + dy))
+        else:
+            self._press = None
+            self.begin_move_drag(button, int(x_root), int(y_root), press_time)
         return True
 
     def _on_release(self, _widget, event) -> bool:
-        pressed = self._press
-        dragged = self._dragging
+        if not self._press or event.button != 1:
+            return False
         self._press = None
-        self._dragging = False
-        if pressed and not dragged and event.button == 1:
-            if self._settings_open:
-                self._toggle_settings(False)
-                return True
-            self.settings.expanded = not self.settings.expanded
-            self._title_widget.set_text(self._title_text())
-            self._schedule_save()
-            self._fill_cards()
-            return True
-        if dragged:
-            self.settings.user_placed = True
+        if self._dragging:
+            self._dragging = False
+            if self._mini:
+                self._fit_summary()
             self.settings.x, self.settings.y = self.get_position()
             self._schedule_save()
+        elif self._double_click:
+            self._set_summary("full" if self._mini and not self._strip else "tiny")
+        elif self._edge_press:
+            self._set_summary("tiny")
+        elif self._settings_open and not self._mini:
+            self._toggle_settings(False)
+        else:
+            delay = self.get_settings().get_property("gtk-double-click-time")
+            self._click_timer = GLib.timeout_add(delay, self._single_click)
+        return True
+
+    def _cancel_click(self) -> None:
+        if self._click_timer:
+            GLib.source_remove(self._click_timer)
+            self._click_timer = 0
+
+    def _single_click(self) -> bool:
+        self._click_timer = 0
+        self._set_summary("full" if self._mini else "strip")
         return False
 
+    def _move_inside(self, monitor, x: int, y: int, width: int, height: int) -> None:
+        area = monitor.get_workarea()
+        left = max(area.x, min(x, area.x + area.width - width))
+        top = max(area.y, min(y, area.y + area.height - height))
+        if (left, top) != tuple(self.get_position()):
+            self.move(left, top)
+
+    def restore_position(self) -> None:
+        x, y = self.settings.x, self.settings.y
+        if self.settings.user_placed and isinstance(x, int) and isinstance(y, int):
+            width, height = self.get_size()
+            monitor = self.get_display().get_monitor_at_point(x + width // 2, y + height // 2)
+            if monitor is not None:
+                self._move_inside(monitor, x, y, width, height)
+                return
+        self.settings.user_placed = False
+        GLib.timeout_add(60, self._anchor_bottom, 0)
+
     def _anchor_bottom(self, tries: int = 0) -> bool:
-        if self.settings.user_placed:
+        if self.settings.user_placed or self._mini:
             return False
-        if _MACOS:
+        if _MACOS or _WINDOWS:
             display = self.get_display()
             geo = display.get_primary_monitor().get_workarea()
             gap = 16
@@ -1704,13 +1736,10 @@ class UsageDock(Gtk.Window):
 
 
 def run() -> None:
-    if not _MACOS:
+    if not (_MACOS or _WINDOWS):
         desktop.install_launcher()
     window = UsageDock()
     window.connect("destroy", Gtk.main_quit)
     window.show_all()
-    if window.settings.user_placed and window.settings.x is not None and window.settings.y is not None:
-        window.move(window.settings.x, window.settings.y)
-    else:
-        GLib.timeout_add(60, window._anchor_bottom, 0)
+    window.restore_position()
     Gtk.main()

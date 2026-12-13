@@ -7,6 +7,16 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 
+# Stable settings key, localized name and accent.
+PALETTES = {
+    "apricot": ("杏橙", "#edaa7b"),
+    "jade": ("青玉", "#83d7bd"),
+    "sky": ("雾蓝", "#90bef4"),
+    "iris": ("藤紫", "#bca7ee"),
+    "rose": ("蔷薇", "#eca5bf"),
+}
+
+
 def config_dir() -> Path:
     path = Path.home() / ".config" / "usage-dock"
     path.mkdir(parents=True, exist_ok=True)
@@ -34,8 +44,14 @@ class Settings:
     user_sized: bool = False
     hide_empty: bool = True
     budgets: dict[str, float] | None = None
+    language: str = "zh"
+    palette: str = "apricot"
 
     def __post_init__(self) -> None:
+        if not isinstance(self.palette, str) or self.palette not in PALETTES:
+            self.palette = "apricot"
+        if self.language not in ("zh", "en"):
+            self.language = "zh"
         if not isinstance(self.hide_empty, bool):
             self.hide_empty = True
         if not isinstance(self.budgets, dict):

@@ -1,0 +1,216 @@
+"""Translate interface text without modifying the cached provider data."""
+
+from dataclasses import replace
+
+from .model import ProviderSnapshot
+
+_language = "zh"
+_ENGLISH = {
+    "次": "×",
+    "项": "×",
+    "主题": "Theme",
+    "杏橙": "Apricot",
+    "青玉": "Jade",
+    "雾蓝": "Sky",
+    "藤紫": "Iris",
+    "蔷薇": "Rose",
+    "语言": "Language",
+    "账号": "Accounts",
+    "＋ 添加额外账号": "＋ Add extra account",
+    "添加额外 Codex 账号": "Add another Codex account",
+    "用独立配置登录另一个 ChatGPT 账号": "Sign in to another ChatGPT account with a separate profile.",
+    "添加额外 Claude Code 配置": "Add another Claude Code profile",
+    "从另一个配置目录读取用量": "Read usage from a separate profile folder.",
+    "Codex · 本机账号": "Codex · Local",
+    "正在检查登录状态…": "Checking sign-in…",
+    "尚未登录": "Signed out",
+    "登录本机账号": "Sign in",
+    "已登录 ChatGPT": "Signed in to ChatGPT",
+    "已配置 API 密钥或其他登录方式": "API key or other sign-in configured",
+    "未找到 Codex CLI": "Codex CLI not found",
+    "安装说明": "Setup",
+    "暂时无法确认登录状态": "Sign-in status unavailable",
+    "重新检查": "Retry",
+    "已登录 · 暂无可读配额": "Signed in · Quota unavailable",
+    "无法打开浏览器": "Could not open browser",
+    "请在 OpenAI 开发者文档中查看 Codex CLI 安装说明。": "See the OpenAI developer docs for Codex CLI setup.",
+    "移除": "Remove",
+    "重新登录": "Sign in again",
+    "无法添加账号": "Could not add account",
+    "请先安装 Codex CLI。": "Install the Codex CLI first.",
+    "额外账号": "Extra account",
+    "账号昵称": "Account name",
+    "账号名称，例如「工作」": "Account name, e.g. Work",
+    "取消": "Cancel",
+    "继续": "Continue",
+    "选择另一个 Claude Code 配置目录（CLAUDE_CONFIG_DIR）": "Select another Claude Code folder (CLAUDE_CONFIG_DIR)",
+    "无法添加 Claude Code 配置": "Could not add Claude Code profile",
+    "无法移除 Claude Code 配置": "Could not remove Claude Code profile",
+    "登录额外账号": "Sign in to additional account",
+    "登录本机 Codex 账号": "Sign in to local Codex account",
+    "正在连接 Codex…": "Connecting to Codex…",
+    "打开 ChatGPT 登录": "Open ChatGPT sign-in",
+    "关闭": "Close",
+    "请在浏览器中选择要添加的额外 ChatGPT 账号。它将独立显示用量。": "Choose another ChatGPT account in your browser to track its usage separately.",
+    "请在浏览器中完成 ChatGPT 授权。授权后会检查本机 Codex 的登录状态。": "Finish ChatGPT authorization in your browser. OpenUsage will verify the local Codex sign-in.",
+    "无法打开默认浏览器，请检查系统设置后重试。": "Could not open the default browser. Check system settings and try again.",
+    "暂时无法完成登录，请重试。": "Sign-in failed. Try again.",
+    "退出并移除「{}」？": "Sign out and remove “{}”?",
+    "退出并移除": "Sign out and remove",
+    "无法移除账号": "Could not remove account",
+    "已用": "Used",
+    "剩余": "Left",
+    "配额重置": "Resets in",
+    "按住上下拖动排序": "Drag to reorder",
+    "隐藏此工具": "Hide this tool",
+    "显示": "Show",
+    "显示设置": "Display",
+    "百分比显示": "Quota",
+    "紧凑": "Compact",
+    "详细": "Detailed",
+    "卡片密度": "View",
+    "隐藏暂无用量的工具": "Hide tools without usage",
+    "刷新与启动": "Refresh and startup",
+    "刷新间隔": "Refresh interval",
+    "5秒": "5s",
+    "15秒": "15s",
+    "30秒": "30s",
+    "60秒": "60s",
+    "登录后自动打开": "Open at login",
+    "开机时挂到桌面": "Open at login",
+    "工具": "Tools",
+    "导入 JSON": "Import JSON",
+    "用 JSON 文件添加自定义用量来源": "Add a custom usage source from a JSON file",
+    "预算 $": "Budget $",
+    "设置 7 天预算（美元），填后显示进度条": "Set a 7-day budget in USD to show a progress bar",
+    "已隐藏": "Hidden",
+    "导入工具 JSON": "Import tool JSON",
+    "导入": "Import",
+    "JSON 文件": "JSON files",
+    "无法导入工具": "Could not import tool",
+    "无法更改自动启动设置": "Could not change startup settings",
+    "设置": "Settings",
+    "单击收为横条，双击切换迷你窗。拖动可跨屏移动": "Click for the strip, double-click for the mini view. Drag to move across displays.",
+    "立即刷新用量": "Refresh usage",
+    "用量设置": "Usage settings",
+    "退出 OpenUsage": "Quit OpenUsage",
+    "拖动调整大小": "Drag to resize",
+    "单击还原 · 双击切换迷你窗 · 滚动查看更多": "Click to restore · Double-click for mini view · Scroll for more",
+    "返回 OpenUsage": "Back to OpenUsage",
+    "正在读取用量…": "Loading usage…",
+    "本机 Codex 尚未登录。可在账号设置里完成登录，或添加独立账号。": "Codex is signed out. Sign in or add an account in Settings.",
+    "当前没有可显示的用量": "No usage to show",
+    "请先在对应的 AI 工具中登录，或到账号设置查看本机 Codex。": "Sign in to your AI tools or check Codex in account settings.",
+    "查看账号设置": "Account settings",
+    "本机账号": "Local account",
+    "本机默认": "Default",
+    "刚刚": "Just now",
+    "预算": "Budget",
+    "会话": "Session",
+    "总": "Total",
+    "团队": "Team",
+    "共享": "Shared",
+    "暂无用量": "No usage",
+    "没有发现本地 AI 工具": "No local AI tools detected",
+    "用量挂件已经在桌面上。": "OpenUsage is already running.",
+    "错误": "Error",
+    "已安装": "Installed",
+    "已安装，本地没有配额快照": "Installed, no local quota snapshot",
+    "已安装，没有可读的账户登录": "Installed, no readable account",
+    "Cursor 账户本周期用量": "Cursor billing period",
+    "网络失败": "Network error",
+    "读取账户用量失败": "Could not read account usage",
+    "CLI 暂未返回配额，可在 agy 中查看登录状态": "No quota returned. Check your agy sign-in.",
+    "需要 Antigravity CLI（agy）读取账户配额": "Install Antigravity CLI (agy) to read quotas",
+    "已安装，没有可读的登录": "Installed, sign-in unavailable",
+    "额度接口暂时读不到": "Quota service unavailable",
+    "额度接口没有返回进度": "Quota service returned no usage",
+    "Antigravity 账户额度": "Antigravity quota",
+    "本地代理记录的 5 小时 / 7 天用量": "Local proxy usage over 5h and 7d",
+    "请输入 1–32 个字符的账号名称。": "Enter an account name with 1–32 characters.",
+    "本机默认配置已显示，请选择另一个 CLAUDE_CONFIG_DIR。": "The default profile is already shown. Choose another CLAUDE_CONFIG_DIR.",
+    "请选择 Claude Code 配置文件夹。": "Choose a Claude Code profile folder.",
+    "此 Claude Code 配置已添加。": "This Claude Code profile is already listed.",
+    "已有同名的 Claude Code 配置。": "A Claude Code profile already uses this name.",
+    "找不到此 Claude Code 配置目录": "Claude Code profile folder not found",
+    "暂无本地用量，无法验证 Claude Code 登录": "No local usage. Claude Code sign-in could not be verified.",
+    "此 Claude Code 配置尚未登录": "This Claude Code profile is signed out",
+    "已登录，暂无此配置的本地用量": "Signed in, no local usage for this profile",
+    "已安装，还没有用量记录": "Installed, no usage yet",
+    "已安装，还没有任务记录": "Installed, no tasks yet",
+    "已安装，还没有会话计数": "Installed, no sessions yet",
+    "opencode.db 会话合计": "Session totals from opencode.db",
+    "已安装，还没有会话记录": "Installed, no sessions yet",
+    "已安装，暂无可读取的 Gemini 用量记录": "Installed, no readable Gemini usage",
+    "Copilot 本地会话记录": "Local Copilot sessions",
+    "feed 必须是对象": "Feed must be a JSON object",
+    "文件需要包含用量、明细或备注。": "Include usage, details or a note in the file.",
+    "智谱套餐额度": "Zhipu plan quota",
+    "会话里的配额快照": "Session quota snapshot",
+    "最近会话的本地计数": "Latest local session",
+    "~/.codex 会话记录": "Local Codex sessions",
+    "已安装，会话里还没有配额": "Installed, no session quota yet",
+    "Codex 本机配额快照 · 登录状态未确认": "Local Codex snapshot · Sign-in unverified",
+    "读取失败": "Read failed",
+    "已有同名的 Codex 账号。": "A Codex account already uses this name.",
+    "等待 Codex 响应超时，请重试。": "Codex timed out. Try again.",
+    "Codex 未返回可读的响应，请检查 CLI 版本。": "Invalid Codex response. Check your CLI version.",
+    "已取消。": "Canceled.",
+    "Codex 无法完成请求，请检查登录状态或重试。": "Codex request failed. Check your sign-in or try again.",
+    "未找到 Codex CLI。": "Codex CLI not found.",
+    "Codex 未返回有效的官方登录链接。": "Invalid Codex sign-in URL.",
+    "ChatGPT 登录未完成，请重试。": "ChatGPT sign-in incomplete. Try again.",
+    "本机 Codex 已配置账号。可在设置中刷新状态，或添加额外账号。": "Local Codex is already configured. Refresh its status or add another account.",
+    "Codex 尚未确认登录，请刷新状态或重试。": "Codex sign-in is unconfirmed. Refresh or try again.",
+    "Codex App Server · 账户配额": "Codex App Server · Account quota",
+    "已登录，暂无可读取的配额": "Signed in, quota unavailable",
+    "本机 Codex 尚未登录": "Local Codex is signed out",
+    "Codex 使用 API 密钥或其他登录方式": "Codex uses an API key or another sign-in method",
+    "已登录，暂时无法读取账户配额": "Signed in, quota temporarily unavailable",
+    "暂时无法确认本机 Codex 登录状态": "Local Codex sign-in unavailable",
+    "请在设置中重新登录。": "Sign in again in Settings.",
+    "正在更新账号": "Updating account",
+    "暂时无法启动 Codex CLI。": "Could not start Codex CLI.",
+    "响应不是 JSON": "Response is not JSON",
+    "模块读取失败": "Provider failed",
+    "无法停用旧版 OpenUsage 的 systemd 用户服务。": "Could not disable the previous OpenUsage systemd user service."
+}
+
+
+def set_language(language: str) -> None:
+    global _language
+    _language = language
+
+
+def tr(text: str) -> str:
+    if _language != "en":
+        return text
+    if text in _ENGLISH:
+        return _ENGLISH[text]
+    for suffix, english in (
+        (" 个本地会话", " local sessions"), (" 个 Cascade 会话", " Cascade sessions"),
+        (" 个历史任务", " tasks"), (" 个会话", " sessions"), (" 次", " requests"),
+        (" 本地任务记录", " local tasks"), (" 必须是文本", " must be text"),
+    ):
+        if text.endswith(suffix):
+            return text[:-len(suffix)] + english
+    if text.endswith("」已存在。") and "「" in text:
+        return text.partition("「")[2].removesuffix("」已存在。") + " already exists."
+    if " · " in text:
+        return " · ".join(tr(part) for part in text.split(" · "))
+    return text
+
+
+def localized_snapshot(snap: ProviderSnapshot) -> ProviderSnapshot:
+    if _language != "en" or snap.source.startswith("feed "):
+        return snap
+    account = snap.account
+    if account and snap.id in ("codex", "claude"):
+        account = tr(account)
+    return replace(
+        snap, account=account, source=tr(snap.source),
+        note=tr(snap.note) if snap.note else None,
+        error=tr(snap.error) if snap.error else None,
+        windows=[replace(w, label=tr(w.label), detail=tr(w.detail) if w.detail else None)
+                 for w in snap.windows],
+    )

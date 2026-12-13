@@ -14,6 +14,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ..cache import generation, ttl
+from ..platform_io import CLI_FLAGS
 from ..model import ProviderSnapshot
 from ..settings import config_dir
 from .base import UsageProvider
@@ -69,14 +70,14 @@ def add_claude_account(label: str, home: Path) -> ClaudeAccount:
     account = ClaudeAccount(uuid4().hex, label, home)
     folder = _accounts_dir()
     folder.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder, delete=False) as pending:
-        path = Path(pending.name)
-        try:
+    pending = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=folder, delete=False)
+    path = Path(pending.name)
+    try:
+        with pending:
             json.dump({"home": str(home), "label": label}, pending, ensure_ascii=False)
-            pending.flush()
-            os.replace(path, folder / f"{account.ident}.json")
-        finally:
-            path.unlink(missing_ok=True)
+        os.replace(path, folder / f"{account.ident}.json")
+    finally:
+        path.unlink(missing_ok=True)
     return account
 
 
@@ -96,7 +97,7 @@ def _claude_status(home: Path) -> dict | None:
     try:
         result = subprocess.run(
             [executable, "auth", "status", "--json"], cwd=config_dir(), env=env,
-            stdin=subprocess.DEVNULL, capture_output=True, timeout=8,
+            creationflags=CLI_FLAGS, stdin=subprocess.DEVNULL, capture_output=True, timeout=8,
         )
         payload = json.loads(result.stdout)
     except (OSError, ValueError, subprocess.SubprocessError):

@@ -7,6 +7,7 @@ import math
 import re
 import time
 
+from .i18n import tr
 from .model import ProviderSnapshot, UsageWindow
 
 _COST_RE = re.compile(r"\$([0-9]+(?:\.[0-9]+)?)")
@@ -82,7 +83,7 @@ def format_remaining(resets_at: float | None, now: float | None = None) -> str |
     now = time.time() if now is None else now
     delta = int(ts - now)
     if delta <= 30:
-        return "刚刚"
+        return tr("刚刚")
     minutes, _seconds = divmod(delta, 60)
     hours, minutes = divmod(minutes, 60)
     days, hours = divmod(hours, 24)
@@ -171,6 +172,32 @@ def sort_snapshots(snaps: list[ProviderSnapshot]) -> list[ProviderSnapshot]:
 def _account_group(ident: str) -> str:
     provider, _, _ = ident.partition(":")
     return provider if provider in {"codex", "claude"} else ident
+
+
+def summary_value(snap: ProviderSnapshot, show_used: bool) -> tuple[str, str, str]:
+    """One value per account. Independent quota periods cannot be added."""
+    window = next((w for w in snap.windows if w.key == "total" and w.used_percent is not None), None)
+    if window is None:
+        window = snap.tightest()
+    if window and window.used_percent is not None:
+        value = f"{shown_percent(window.used_percent, show_used)}%"
+        mode = tr("已用") if show_used else tr("剩余")
+        return value, f"{tr(window.label)} {mode} {value}", tone(window.used_percent)
+
+    if snap.id == "copilot" and snap.windows:
+        counts = [re.match(r"(\d+) 个本地会话", w.detail or "") for w in snap.windows]
+        count = sum(int(match[1]) for match in counts if match)
+        if count:
+            return f"{count}{tr('次')}", tr(f"{count} 个本地会话"), "muted"
+    period = next((w for w in snap.windows if w.key == "weekly" and w.detail), window)
+    detail = (period.detail if period else None) or snap.note or snap.error or "暂无用量"
+    amount = detail.partition(" · ")[0].strip()
+    count = re.match(r"^(\d+) 个.*(会话|任务)$", amount)
+    if count:
+        amount = count[1] + tr("项" if count[2] == "任务" else "次")
+    if not re.match(r"^[$¥€]?\d", amount) or len(amount) > 14:
+        amount = "—"
+    return tr(amount), f"{tr(period.label)} {tr(detail)}" if period else tr(detail), "muted"
 
 
 def chip_label(window: UsageWindow, show_used: bool) -> str:

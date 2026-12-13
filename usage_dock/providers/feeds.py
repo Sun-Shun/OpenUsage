@@ -78,13 +78,18 @@ def import_feed(source: Path, provider_ids: set[str]) -> ProviderSnapshot:
     if snap.id in provider_ids or any(existing.id == snap.id for existing in FeedProvider(directory).collect()):
         raise ValueError(f"工具 ID「{snap.id}」已存在。")
     directory.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory) as pending:
-        pending.write(text)
-        pending.flush()
-        try:
+    pending = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False)
+    try:
+        with pending:
+            pending.write(text)
+        if os.name == "nt":
+            os.rename(pending.name, dest)
+        else:
             os.link(pending.name, dest)
-        except FileExistsError as exc:
-            raise ValueError(f"文件「{dest.name}」已存在。") from exc
+    except FileExistsError as exc:
+        raise ValueError(f"文件「{dest.name}」已存在。") from exc
+    finally:
+        Path(pending.name).unlink(missing_ok=True)
     return snap
 
 

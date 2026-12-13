@@ -10,6 +10,7 @@ from usage_dock.present import (
     has_usage,
     label_for_minutes,
     shown_percent,
+    summary_value,
     tone,
     windows_from_rate_limits,
 )
@@ -17,6 +18,24 @@ from usage_dock.settings import Settings
 
 
 class PresentTest(unittest.TestCase):
+    def test_summary_prefers_total_then_tightest_quota(self):
+        snap = ProviderSnapshot("cursor", "Cursor", "C", windows=[
+            UsageWindow("api", "API", 86), UsageWindow("auto", "Auto", 50),
+            UsageWindow("total", "总", 30),
+        ])
+        self.assertEqual(summary_value(snap, False), ("70%", "总 剩余 70%", "green"))
+        snap.windows.pop()
+        self.assertEqual(summary_value(snap, True), ("86%", "API 已用 86%", "yellow"))
+
+    def test_summary_keeps_local_usage_units(self):
+        snap = ProviderSnapshot("claude", "Claude", "C", windows=[
+            UsageWindow("session", "5h", detail="$1.00"),
+            UsageWindow("weekly", "7d", detail="$3.00 · 12k tok"),
+        ])
+        self.assertEqual(summary_value(snap, False)[0], "$3.00")
+        snap.windows.clear()
+        self.assertEqual(summary_value(snap, False)[0], "—")
+
     def test_thresholds_follow_consumption(self):
         self.assertEqual(tone(0), "green")
         self.assertEqual(tone(79.4), "green")

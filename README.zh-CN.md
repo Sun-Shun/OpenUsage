@@ -2,15 +2,27 @@
 
 [English](README.md) | 简体中文
 
-挂在 Linux 和 macOS 桌面上的轻量级本地 AI 工具用量条，界面与交互对齐 [Orca](https://github.com/stablyai/orca) 的 usage 设计。
+挂在 Linux、macOS 和 Windows 桌面上的轻量级本地 AI 工具用量条，界面与交互对齐 [Orca](https://github.com/stablyai/orca) 的 usage 设计。
 
 ![OpenUsage 的 macOS 界面](assets/preview-macos.png)
 
+## 图标寓意 · 日日有余
+
+<img src="assets/openusage.png" width="96" alt="暖金弧线下向上游动的杏橙锦鲤">
+
+「鱼」与「余」同音。杏橙色的锦鲤向上游，寓意**日日有余**。上方的金色弧线既像微微弯起的鱼竿，也像记录用量的刻度。弧线留了一道开口，寄托着一个朴素的心愿——忙完一天，仍有余量。
+
+[下载 v0.3.5](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.5) · [给 AI Agent 的安装指南](INSTALL_FOR_AGENTS.md)
+
+可以直接告诉 Agent 「请阅读 https://github.com/Sun-Shun/OpenUsage/blob/v0.3.5/INSTALL_FOR_AGENTS.md ，按我的系统安装 OpenUsage，校验下载文件并确认能否启动。」
+
 ## 特性
 
-- **统一进度条与配色**。在设置里选择「已用」或「剩余」，数字和条长会一起切换。颜色按消耗计算（`<80%` 绿色、`80%–89%` 黄色、`>=90%` 红色）。
-- **紧凑 / 详细切换**：紧凑模式只显示每个工具最紧的一档窗口；点击标题「用量」或在设置里切到详细模式，即可展开全部窗口（含重置倒计时、Cursor 团队共享额度 `0.43 / 1,750$` 等）。
-- **多账号显示**。在「设置 → 账号 → 添加账号」可以通过浏览器登录 Codex，或添加已配置的 Claude Code 目录（`CLAUDE_CONFIG_DIR`）。Codex 卡片显示实时配额，Claude Code 卡片显示各配置的登录状态和本地会话用量，有本地配额快照时也会显示。移除 Claude Code 卡片会保留原配置和登录。
+- **主题配色**　在设置里选择杏橙、青玉、雾蓝、藤紫或蔷薇，切换后自动保存。
+
+- **统一进度条与配色**。在设置里选择「已用」或「剩余」，数字和条长会一起切换。颜色按消耗计算（`<80%` 主题色、`80%–89%` 黄色、`>=90%` 红色）。
+- **标题栏操作**　单击收为与原窗口等宽的横条，双击收为窄小列表。单击任一摘要可还原。每个账号优先显示总配额，其次显示余量最少的配额或本地用量。横条放不下时可滚动查看。在设置中选择紧凑或详细模式。
+- **多账号显示**。在「设置 → 账号 → 添加额外账号」可以通过浏览器登录 Codex，或添加已配置的 Claude Code 目录（`CLAUDE_CONFIG_DIR`）。Codex 卡片显示实时配额，Claude Code 卡片显示各配置的登录状态和本地会话用量，有本地配额快照时也会显示。移除 Claude Code 卡片会保留原配置和登录。
 - **自动识别本地工具**。刷新时扫描内置和 `~/.config/usage-dock/providers/` 中的工具。暂无用量的工具默认隐藏，可在设置中管理各工具的显示状态。
 - **自定义 7 天预算进度条**：对于按量计费、没有固定套餐配额的工具（如 Claude、Gemini、Cline、Aider 等），可在设置页直接填写美元预算（`预算$`），自动按「已花费用 / 预算」显示进度条。
 - **流畅拖拽与缩放**：
@@ -27,7 +39,15 @@
 
 ## 快速安装与运行
 
+在「设置 → 语言」选择中文或 English，切换立即生效，重启后保留选择。旧版升级后默认使用中文。
+
+### Windows x64
+
+将 `OpenUsage-0.3.5-Windows-x64.zip` 完整解压到固定目录，双击 `OpenUsage.exe`。程序自带 Python 和 GTK，请保留同目录的 `runtime` 和应用文件。编辑器配置从 `%APPDATA%` 读取，可在设置里勾选「登录后自动打开」。如需查看命令行摘要，在解压目录打开 PowerShell 并运行 `.\runtime\bin\python.exe main.py --dump`。
+
 ### Linux
+
+使用源码压缩包时，解压到固定目录，安装下方依赖后在解压目录执行 `./install.sh`。桌面启动器会从该目录运行程序。
 需要 Python 3.10+ 与 GTK3（`PyGObject`）：
 
 ```bash

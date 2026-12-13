@@ -18,6 +18,7 @@ from pathlib import Path
 from ..cache import generation, ttl
 from ..keyring import read_secret_json
 from ..local_spend import spend_windows
+from ..platform_io import CLI_FLAGS
 from ..model import ProviderSnapshot, UsageWindow
 from ..net import request_json
 from ..quota import parse_agy_summary
@@ -48,7 +49,7 @@ def _agy_executable() -> str | None:
 def _cli_usage(executable: str) -> list[UsageWindow]:
     try:
         result = subprocess.run(
-            [executable, "usage", "--json"], check=True, stdin=subprocess.DEVNULL,
+            [executable, "usage", "--json"], check=True, creationflags=CLI_FLAGS, stdin=subprocess.DEVNULL,
             text=True, encoding="utf-8", capture_output=True, timeout=10,
             env={**os.environ, "AGY_CLI_DISABLE_AUTO_UPDATE": "1"},
         )
@@ -180,7 +181,7 @@ class AntigravityProvider(UsageProvider):
             _agy_executable()
             or (home / ".gemini" / "antigravity-cli").is_dir()
             or (home / ".gemini" / "antigravity").is_dir()
-            or any(path.is_dir() for path in app_data_dirs("antigravity", home))
+            or any(path.is_dir() for path in app_data_dirs("antigravity"))
             or mac_app_installed("Antigravity", "Antigravity IDE", "Google Antigravity")
         )
 

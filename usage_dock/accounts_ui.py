@@ -7,7 +7,9 @@ from pathlib import Path
 
 from gi.repository import Gdk, GLib, Gtk, Pango
 
+from .i18n import tr
 from .model import ProviderSnapshot
+from .tool_icon import ToolIcon
 from .providers._claude_accounts import (
     ClaudeAccount,
     add_claude_account,
@@ -36,20 +38,20 @@ class AccountPanel(Gtk.Box):
         self._cancel: threading.Event | None = None
         self._active = True
         self.connect("destroy", self._destroy_panel)
-        title = Gtk.Label(label="账号", xalign=0, hexpand=True)
+        title = Gtk.Label(label=tr("账号"), xalign=0, hexpand=True)
         title.get_style_context().add_class("section")
         header = Gtk.Box(spacing=8)
         header.pack_start(title, True, True, 0)
-        add = Gtk.MenuButton(label="＋ 添加额外账号")
+        add = Gtk.MenuButton(label=tr("＋ 添加额外账号"))
         add.get_style_context().add_class("seg")
         add.get_style_context().add_class("primary")
         popover = Gtk.Popover.new(add)
         popover.get_style_context().add_class("account-popover")
         popover.set_position(Gtk.PositionType.BOTTOM)
         choices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, border_width=8)
-        for text, description, callback in (
-            ("添加额外 Codex 账号", "用独立配置登录另一个 ChatGPT 账号", self._add),
-            ("添加额外 Claude Code 配置", "从另一个配置目录读取用量", self._add_claude),
+        for provider, text, description, callback in (
+            ("codex", tr("添加额外 Codex 账号"), tr("用独立配置登录另一个 ChatGPT 账号"), self._add),
+            ("claude", tr("添加额外 Claude Code 配置"), tr("从另一个配置目录读取用量"), self._add_claude),
         ):
             item = Gtk.Button()
             item.get_accessible().set_name(text)
@@ -60,7 +62,10 @@ class AccountPanel(Gtk.Box):
             subtitle.get_style_context().add_class("help")
             content.pack_start(title, False, False, 0)
             content.pack_start(subtitle, False, False, 0)
-            item.add(content)
+            choice = Gtk.Box(spacing=8)
+            choice.pack_start(ToolIcon(provider, size=20), False, False, 0)
+            choice.pack_start(content, True, True, 0)
+            item.add(choice)
             item.connect("clicked", self._choose_account, popover, callback)
             choices.pack_start(item, False, False, 0)
         popover.add(choices)
@@ -71,11 +76,12 @@ class AccountPanel(Gtk.Box):
         default_row = Gtk.Box(spacing=8)
         default_row.get_style_context().add_class("account-row")
         default_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True)
-        title = Gtk.Label(label="Codex · 本机账号", xalign=0)
+        title = Gtk.Label(label=tr("Codex · 本机账号"), xalign=0)
         default_text.pack_start(title, False, False, 0)
-        self._status_label = Gtk.Label(label="正在检查登录状态…", xalign=0, wrap=True)
+        self._status_label = Gtk.Label(label=tr("正在检查登录状态…"), xalign=0, wrap=True)
         self._status_label.get_style_context().add_class("field-label")
         default_text.pack_start(self._status_label, False, False, 0)
+        default_row.pack_start(ToolIcon("codex", size=18), False, False, 0)
         default_row.pack_start(default_text, True, True, 0)
         self._default_status: str | None = None
         self._default_button = Gtk.Button(valign=Gtk.Align.CENTER)
@@ -94,16 +100,16 @@ class AccountPanel(Gtk.Box):
             status = "not-installed" if snapshot is None else "unavailable"
         plan = snapshot.plan if snapshot else None
         statuses = {
-            None: ("正在检查登录状态…", None),
-            "signed-out": ("尚未登录", "登录本机账号"),
-            "signed-in": (f"已登录 ChatGPT{f' · {plan}' if plan else ''}", None),
-            "other-auth": ("已配置 API 密钥或其他登录方式", None),
-            "not-installed": ("未找到 Codex CLI", "安装说明"),
-            "unavailable": ("暂时无法确认登录状态", "重新检查"),
+            None: (tr("正在检查登录状态…"), None),
+            "signed-out": (tr("尚未登录"), tr("登录本机账号")),
+            "signed-in": (tr("已登录 ChatGPT") + (f" · {plan}" if plan else ""), None),
+            "other-auth": (tr("已配置 API 密钥或其他登录方式"), None),
+            "not-installed": (tr("未找到 Codex CLI"), tr("安装说明")),
+            "unavailable": (tr("暂时无法确认登录状态"), tr("重新检查")),
         }
         text, action = statuses.get(status, statuses["unavailable"])
         if snapshot and status == "signed-in" and not snapshot.windows:
-            text = "已登录 · 暂无可读配额"
+            text = tr("已登录 · 暂无可读配额")
         if snapshot and snapshot.auth_hint:
             text += f"\n{snapshot.auth_hint}"
         self._default_status = status
@@ -119,7 +125,7 @@ class AccountPanel(Gtk.Box):
             try:
                 Gtk.show_uri_on_window(self.get_toplevel(), "https://developers.openai.com/codex/cli/", Gdk.CURRENT_TIME)
             except GLib.Error:
-                self._show_error("无法打开浏览器", "请在 OpenAI 开发者文档中查看 Codex CLI 安装说明。")
+                self._show_error(tr("无法打开浏览器"), tr("请在 OpenAI 开发者文档中查看 Codex CLI 安装说明。"))
         else:
             self._on_change(None)
 
@@ -138,8 +144,9 @@ class AccountPanel(Gtk.Box):
             name = Gtk.Label(label=f"{tool} · {account.label}", xalign=0, hexpand=True)
             name.set_ellipsize(Pango.EllipsizeMode.END)
             name.set_tooltip_text(account.label)
+            row.pack_start(ToolIcon("claude" if claude else "codex", size=18), False, False, 0)
             row.pack_start(name, True, True, 0)
-            controls = (("移除", self._remove_claude),) if claude else (("重新登录", self._reconnect), ("移除", self._remove))
+            controls = ((tr("移除"), self._remove_claude),) if claude else ((tr("重新登录"), self._reconnect), (tr("移除"), self._remove))
             for label, callback in controls:
                 control = Gtk.Button(label=label)
                 control.get_style_context().add_class("seg")
@@ -174,30 +181,30 @@ class AccountPanel(Gtk.Box):
 
     def _add(self, _button) -> None:
         if not codex_executable():
-            self._show_error("无法添加账号", "请先安装 Codex CLI，或将 ChatGPT 桌面应用放入“应用程序”。")
+            self._show_error(tr("无法添加账号"), tr("请先安装 Codex CLI。"))
             return
-        label = self._ask_label("添加额外 Codex 账号", f"额外账号 {len(list_accounts()) + 1}")
+        label = self._ask_label(tr("添加额外 Codex 账号"), tr("额外账号") + f" {len(list_accounts()) + 1}")
         if label is None:
             return
         try:
             account = new_account(label)
         except (AccountError, OSError) as exc:
-            self._show_error("无法添加账号", str(exc))
+            self._show_error(tr("无法添加账号"), str(exc))
             return
         self._login(account, new=True)
 
     def _ask_label(self, title: str, default: str) -> str | None:
         dialog = self._dialog(title)
-        field = Gtk.Label(label="账号昵称", xalign=0)
+        field = Gtk.Label(label=tr("账号昵称"), xalign=0)
         field.get_style_context().add_class("dialog-field")
         dialog.get_content_area().pack_start(field, False, False, 0)
-        entry = Gtk.Entry(placeholder_text="账号名称，例如「工作」", activates_default=True, max_length=32)
+        entry = Gtk.Entry(placeholder_text=tr("账号名称，例如「工作」"), activates_default=True, max_length=32)
         style_input(entry)
-        entry.get_accessible().set_name("账号昵称")
+        entry.get_accessible().set_name(tr("账号昵称"))
         entry.set_text(default)
         dialog.get_content_area().pack_start(entry, False, False, 0)
-        dialog.add_button("取消", Gtk.ResponseType.CANCEL)
-        confirm = dialog.add_button("继续", Gtk.ResponseType.OK)
+        dialog.add_button(tr("取消"), Gtk.ResponseType.CANCEL)
+        confirm = dialog.add_button(tr("继续"), Gtk.ResponseType.OK)
         confirm.get_style_context().add_class("primary")
         dialog.set_default_response(Gtk.ResponseType.OK)
         dialog.show_all()
@@ -210,8 +217,8 @@ class AccountPanel(Gtk.Box):
 
     def _add_claude(self, _button) -> None:
         chooser = Gtk.FileChooserNative.new(
-            "选择另一个 Claude Code 配置目录（CLAUDE_CONFIG_DIR）", self.get_toplevel(),
-            Gtk.FileChooserAction.SELECT_FOLDER, "继续", "取消",
+            tr("选择另一个 Claude Code 配置目录（CLAUDE_CONFIG_DIR）"), self.get_toplevel(),
+            Gtk.FileChooserAction.SELECT_FOLDER, tr("继续"), tr("取消"),
         )
         response = chooser.run()
         folder = chooser.get_filename()
@@ -219,13 +226,13 @@ class AccountPanel(Gtk.Box):
         if response != Gtk.ResponseType.ACCEPT or not folder:
             return
         home = Path(folder)
-        label = self._ask_label("添加额外 Claude Code 配置", home.name[:32].lstrip("."))
+        label = self._ask_label(tr("添加额外 Claude Code 配置"), home.name[:32].lstrip("."))
         if label is None:
             return
         try:
             add_claude_account(label, home)
         except (ValueError, OSError) as exc:
-            self._show_error("无法添加 Claude Code 配置", str(exc))
+            self._show_error(tr("无法添加 Claude Code 配置"), str(exc))
             return
         self.rebuild()
         self._on_change(None)
@@ -234,7 +241,7 @@ class AccountPanel(Gtk.Box):
         try:
             remove_claude_account(account)
         except OSError as exc:
-            self._show_error("无法移除 Claude Code 配置", str(exc))
+            self._show_error(tr("无法移除 Claude Code 配置"), str(exc))
             return
         self.rebuild()
         self._on_change(account.id)
@@ -243,29 +250,29 @@ class AccountPanel(Gtk.Box):
         self._login(account)
 
     def _login(self, account: CodexAccount | None, *, new: bool = False) -> None:
-        dialog = self._dialog(f"登录额外账号 · {account.label}" if account else "登录本机 Codex 账号")
-        status = Gtk.Label(label="正在连接 Codex…", xalign=0, wrap=True)
+        dialog = self._dialog(tr("登录额外账号") + f" · {account.label}" if account else tr("登录本机 Codex 账号"))
+        status = Gtk.Label(label=tr("正在连接 Codex…"), xalign=0, wrap=True)
         status.get_style_context().add_class("help")
         dialog.get_content_area().pack_start(status, True, True, 0)
-        visit = Gtk.Button(label="打开 ChatGPT 登录")
+        visit = Gtk.Button(label=tr("打开 ChatGPT 登录"))
         visit.get_style_context().add_class("primary")
         visit.set_sensitive(False)
         dialog.get_content_area().pack_start(visit, False, False, 0)
-        dialog.add_button("关闭", Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr("关闭"), Gtk.ResponseType.CANCEL)
         cancel = self._cancel = threading.Event()
 
         def ready(url: str) -> None:
             if cancel.is_set() or not self._active:
                 return
             if account:
-                status.set_text("请在浏览器中选择要添加的额外 ChatGPT 账号。它将独立显示用量。")
+                status.set_text(tr("请在浏览器中选择要添加的额外 ChatGPT 账号。它将独立显示用量。"))
             else:
-                status.set_text("请在浏览器中完成 ChatGPT 授权。授权后会检查本机 Codex 的登录状态。")
+                status.set_text(tr("请在浏览器中完成 ChatGPT 授权。授权后会检查本机 Codex 的登录状态。"))
             def open_login(_button) -> None:
                 try:
                     Gtk.show_uri_on_window(dialog, url, Gdk.CURRENT_TIME)
                 except GLib.Error:
-                    status.set_text("无法打开默认浏览器，请检查系统设置后重试。")
+                    status.set_text(tr("无法打开默认浏览器，请检查系统设置后重试。"))
 
             visit.connect("clicked", open_login)
             visit.set_sensitive(True)
@@ -279,7 +286,7 @@ class AccountPanel(Gtk.Box):
                 if not cancel.is_set():
                     dialog.response(Gtk.ResponseType.OK)
             elif not cancel.is_set():
-                status.set_text(error)
+                status.set_text(tr(error))
                 status.get_style_context().add_class("error")
                 visit.set_sensitive(False)
 
@@ -293,7 +300,7 @@ class AccountPanel(Gtk.Box):
             except (AccountError, OSError) as exc:
                 if new and account:
                     discard_pending(account)
-                detail = str(exc) if isinstance(exc, AccountError) else "暂时无法完成登录，请重试。"
+                detail = str(exc) if isinstance(exc, AccountError) else tr("暂时无法完成登录，请重试。")
                 GLib.idle_add(finish, detail)
             else:
                 GLib.idle_add(finish, None)
@@ -308,11 +315,12 @@ class AccountPanel(Gtk.Box):
     def _remove(self, button, account: CodexAccount) -> None:
         confirm = Gtk.MessageDialog(
             transient_for=self.get_toplevel(), modal=True, destroy_with_parent=True,
-            message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.CANCEL,
-            text=f"退出并移除「{account.label}」？",
+            message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
+            text=tr("退出并移除「{}」？").format(account.label),
         )
         style_dialog(confirm)
-        confirm.add_button("退出并移除", Gtk.ResponseType.OK).get_style_context().add_class("danger")
+        confirm.add_button(tr("取消"), Gtk.ResponseType.CANCEL)
+        confirm.add_button(tr("退出并移除"), Gtk.ResponseType.OK).get_style_context().add_class("danger")
         response = confirm.run()
         confirm.destroy()
         if response != Gtk.ResponseType.OK:
@@ -324,7 +332,7 @@ class AccountPanel(Gtk.Box):
                 return
             if error:
                 button.set_sensitive(True)
-                self._show_error("无法移除账号", error)
+                self._show_error(tr("无法移除账号"), error)
                 return
             self.rebuild()
             self._on_change(account.id)

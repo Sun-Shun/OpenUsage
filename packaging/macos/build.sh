@@ -12,10 +12,11 @@ ca_bundle="$("$python" -m certifi)"
 "$python" -m PyInstaller --noconfirm --windowed --name OpenUsage \
   --icon "$PWD/build/macos/OpenUsage.icns" \
   --osx-bundle-identifier com.sun-shun.openusage \
+  --add-data "$PWD/usage_dock/icons:usage_dock/icons" \
   --collect-submodules usage_dock.providers \
   --runtime-hook packaging/macos/runtime.py \
   --add-data "$ca_bundle:." \
-  --add-data "$PWD/assets/macos-icon-v2.png:assets" \
+  --add-data "$PWD/assets/openusage.png:assets" \
   --workpath build/macos --specpath build/macos --distpath dist/macos \
   main.py
 
