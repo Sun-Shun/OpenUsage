@@ -8,6 +8,11 @@ _language = "zh"
 _ENGLISH = {
     "迷你窗大小": "Mini size",
     "自动": "Auto",
+    "自动选择": "Automatic",
+    "所选用量暂未返回": "Selected usage is currently unavailable",
+    "右键选择显示的用量": "Right-click to choose which usage to show",
+    "5 小时": "5 hours",
+    "每周": "Weekly",
     "拖动四边单独调宽高，拖动四角同时调整，双击边缘恢复自动布局": "Drag an edge to resize one dimension or a corner for both. Double-click an edge to reset.",
 
     "未返回": "Not reported",

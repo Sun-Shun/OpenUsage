@@ -7,13 +7,13 @@
 
 See quota, reset times and local usage across Codex, Claude Code, Antigravity and other AI tools without leaving your desktop.
 
-**[v0.3.11 preview](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.11)** · [Install with an agent](#agent) · [Supported tools](#tools) · [SHA-256](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.11/SHA256SUMS)
+**[v0.3.12 preview](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.12)** · [Install with an agent](#agent) · [Supported tools](#tools) · [SHA-256](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.12/SHA256SUMS)
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| macOS 15+ · Apple Silicon | [DMG](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.11/OpenUsage-0.3.11-macOS-arm64.dmg) | Drag OpenUsage to Applications. [Signing details](#macos) |
-| Windows x64 | [ZIP](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.11/OpenUsage-0.3.11-Windows-x64.zip) | Extract the entire folder and run `OpenUsage.exe` |
-| Linux | [Source archive](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.11/OpenUsage-0.3.11-linux-source.tar.gz) | Install [dependencies](#linux), then run `./install.sh` |
+| macOS 15+ · Apple Silicon | [DMG](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.12/OpenUsage-0.3.12-macOS-arm64.dmg) | Drag OpenUsage to Applications. [Signing details](#macos) |
+| Windows x64 | [ZIP](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.12/OpenUsage-0.3.12-Windows-x64.zip) | Extract the entire folder and run `OpenUsage.exe` |
+| Linux | [Source archive](https://github.com/Sun-Shun/OpenUsage/releases/download/v0.3.12/OpenUsage-0.3.12-linux-source.tar.gz) | Install [dependencies](#linux), then run `./install.sh` |
 
 <a id="agent"></a>
 
@@ -22,14 +22,14 @@ See quota, reset times and local usage across Codex, Claude Code, Antigravity an
 Copy this prompt into an agent with access to your local terminal.
 
 ```text
-Read the OpenUsage v0.3.11 installation guide at
-https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.11/INSTALL_FOR_AGENTS.md
+Read the OpenUsage v0.3.12 installation guide at
+https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.12/INSTALL_FOR_AGENTS.md
 Detect my OS, CPU architecture and existing installation. Install or upgrade for the current user.
 Verify SHA-256. Preserve settings and back up the old version. Stop on incompatibility or a failed check.
 Check that the dock and Settings open. Report the version, path and verification results. Leave sign-in to me.
 ```
 
-[Read the platform guide](INSTALL_FOR_AGENTS.md) · [Raw v0.3.11 instructions](https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.11/INSTALL_FOR_AGENTS.md)
+[Read the platform guide](INSTALL_FOR_AGENTS.md) · [Raw v0.3.12 instructions](https://raw.githubusercontent.com/Sun-Shun/OpenUsage/v0.3.12/INSTALL_FOR_AGENTS.md)
 
 ## From full cards to a mini window
 
@@ -48,6 +48,7 @@ Screenshots use sample data. The strip and mini window show each account’s tot
 | Move between displays | Drag the title bar |
 | Check usage quickly | Click the title bar for a scrollable strip. Double-click for the mini window. Click either summary to restore |
 | Resize any window | Drag the left or right edge for width, the top or bottom for height, or a corner for both |
+| Choose a usage period | Right-click a tool in the strip or ring grid (Control-click on Mac) and choose a period or model. Both views remember the choice for each account. Choose Automatic to reset |
 | Arrange summaries | The strip and ring grid reflow and remember their sizes separately. Double-click any summary edge to restore automatic layout |
 | Reorder cards | Drag the left handle `⋮`. The list scrolls near its edges and saves the order on drop |
 
@@ -69,7 +70,7 @@ For a separate Claude Code work profile, run `CLAUDE_CONFIG_DIR="$HOME/.claude-w
 
 ### Windows x64
 
-Extract the entire `OpenUsage-0.3.11-Windows-x64.zip` archive to a permanent folder and start `OpenUsage.exe`. Keep the adjacent `runtime` and application files together. Python and GTK are included. Windows editor profiles are read from `%APPDATA%`. Enable **Open at login** in Settings to launch automatically for your Windows user. To print usage in PowerShell, run `.\runtime\bin\python.exe main.py --dump` in the extracted folder.
+Extract the entire `OpenUsage-0.3.12-Windows-x64.zip` archive to a permanent folder and start `OpenUsage.exe`. Keep the adjacent `runtime` and application files together. Python and GTK are included. Windows editor profiles are read from `%APPDATA%`. Enable **Open at login** in Settings to launch automatically for your Windows user. To print usage in PowerShell, run `.\runtime\bin\python.exe main.py --dump` in the extracted folder.
 
 ### Linux
 
@@ -100,7 +101,7 @@ The Linux installer adds the OpenUsage launcher with the current app icon. Login
 
 ### macOS
 
-Download the `macOS-arm64.dmg` asset from [GitHub Releases](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.11), open it in Finder, and drag **OpenUsage** into **Applications**. The preview build bundles Python and GTK and supports Apple Silicon on macOS 15 or later. The preview uses ad hoc signing and has no Apple notarization. If macOS blocks the initial launch, see [Apple's instructions for opening an app from an unidentified developer](https://support.apple.com/en-us/102445).
+Download the `macOS-arm64.dmg` asset from [GitHub Releases](https://github.com/Sun-Shun/OpenUsage/releases/tag/v0.3.12), open it in Finder, and drag **OpenUsage** into **Applications**. The preview build bundles Python and GTK and supports Apple Silicon on macOS 15 or later. The preview uses ad hoc signing and has no Apple notarization. If macOS blocks the initial launch, see [Apple's instructions for opening an app from an unidentified developer](https://support.apple.com/en-us/102445).
 
 #### Run from source
 

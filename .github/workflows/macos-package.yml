@@ -1,0 +1,52 @@
+name: Verify macOS package
+on:
+  workflow_dispatch:
+    inputs:
+      asset_id:
+        description: Numeric ID of the macOS arm64 DMG in this repository
+        type: string
+        required: true
+      sha256:
+        description: Expected SHA-256 of the DMG
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and extract the disk image
+        env:
+          ASSET: ${{ inputs.asset_id }}
+          HASH: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$ASSET" =~ ^[0-9]+$ && "$HASH" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" -H "Accept: application/octet-stream" > app.dmg
+          echo "$HASH  app.dmg" | shasum -a 256 -c -
+          hdiutil verify app.dmg
+          mountpoint=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" app.dmg
+          trap 'hdiutil detach "$mountpoint"' EXIT
+          ditto "$mountpoint/OpenUsage.app" "$RUNNER_TEMP/OpenUsage.app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/OpenUsage.app"
+      - name: Check for a visible dock on Apple Silicon
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          clang -fobjc-arc -framework Foundation -framework CoreGraphics tests/macos_window.m -o "$RUNNER_TEMP/check-window"
+          profile=$(mktemp -d)
+          mkdir -p "$profile/.config/usage-dock/feeds"
+          cp examples/grok.json "$profile/.config/usage-dock/feeds/"
+          HOME="$profile" "$RUNNER_TEMP/OpenUsage.app/Contents/MacOS/OpenUsage" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          "$RUNNER_TEMP/check-window" "$pid"

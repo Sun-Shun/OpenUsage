@@ -255,6 +255,17 @@ def drop_index(heights: list[int], moving: int, top: float, spacing: int) -> int
     return slot
 
 
+def summary_snapshot(snap: ProviderSnapshot, key: str | None) -> ProviderSnapshot:
+    """Scope all summary renderers to one period without changing full cards."""
+    if not key:
+        return snap
+    window = next((w for w in snap.windows if w.key == key), None)
+    if window is None:
+        # Never substitute another period's percentage for a pinned limit.
+        return replace(snap, windows=[], note="所选用量暂未返回")
+    return replace(snap, windows=[window])
+
+
 def summary_window(snap: ProviderSnapshot) -> UsageWindow | None:
     """Use the same quota for the ring, its percentage and the strip."""
     return next((w for w in snap.windows if w.key == "total" and w.used_percent is not None), None) or snap.tightest()

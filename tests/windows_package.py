@@ -75,6 +75,20 @@ def check_interface():
         dock._set_summary("tiny")
         settle()
         assert len([w for w in descendants(dock) if isinstance(w, QuotaRing)]) == 2
+        def pick_period(index):
+            cell = dock._summary_cells["codex"]
+            point = cell.translate_coordinates(dock, cell.get_allocated_width() // 2,
+                                               cell.get_allocated_height() // 2)
+            menu = dock._summary_menu(*point)
+            item = menu.get_children()[index]
+            item.activate()
+            menu.destroy()
+            settle()
+
+        pick_period(3)  # 5h
+        assert settings.load_settings().summary_keys == {"codex": "session"}
+        ring = next(w for w in descendants(dock._summary_cells["codex"]) if isinstance(w, QuotaRing))
+        assert abs(ring.fraction - 0.25) < 0.001
         width = dock.get_size()[0]
         dock._mini_scale.set_value(150)
         settle()
@@ -82,6 +96,10 @@ def check_interface():
         dock._set_summary("strip")
         settle()
         assert dock._strip
+        pick_period(4)  # weekly
+        assert settings.load_settings().summary_keys == {"codex": "weekly"}
+        pick_period(2)  # automatic
+        assert settings.load_settings().summary_keys == {}
         from gi.repository import Gdk
         for mode in ("strip", "tiny", "full"):
             dock._set_summary(mode)

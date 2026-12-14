@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 
@@ -56,8 +56,13 @@ class Settings:
     mini_columns: int = 0
     ring_size: list[int] | None = None
     strip_size: list[int] | None = None
+    summary_keys: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.summary_keys, dict):
+            self.summary_keys = {}
+        self.summary_keys = {ident: key for ident, key in self.summary_keys.items()
+                             if isinstance(ident, str) and isinstance(key, str) and key}
         for name in ("ring_size", "strip_size"):
             size = getattr(self, name)
             if not (isinstance(size, list) and len(size) == 2

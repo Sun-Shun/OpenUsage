@@ -13,6 +13,7 @@ from usage_dock.present import (
     resize_edge, resize_bounds, fit_rings, strip_layout,
     drop_index,
     shown_percent,
+    summary_snapshot,
     summary_value,
     summary_window,
     tone,
@@ -30,6 +31,35 @@ class PresentTest(unittest.TestCase):
         self.assertEqual(summary_value(snap, False), ("70%", "总 剩余 70%", "green"))
         snap.windows.pop()
         self.assertEqual(summary_value(snap, True), ("86%", "API 已用 86%", "yellow"))
+
+    def test_pinned_summary_is_scoped_to_one_account_and_does_not_mutate_cards(self):
+        windows = [UsageWindow("session", "5h", 92), UsageWindow("weekly", "wk", 25)]
+        work = ProviderSnapshot("codex:work", "Codex", "C", windows=windows)
+        local = ProviderSnapshot("codex", "Codex", "C", windows=windows)
+        settings = Settings(summary_keys={work.id: "weekly"})
+        pinned = summary_snapshot(work, settings.summary_keys.get(work.id))
+        self.assertEqual(summary_value(pinned, False)[0], "75%")
+        self.assertEqual(summary_window(pinned).key, "weekly")
+        self.assertEqual(summary_value(summary_snapshot(local, settings.summary_keys.get(local.id)), False)[0], "8%")
+        self.assertEqual(len(work.windows), 2)
+        self.assertIs(summary_snapshot(work, None), work)
+
+    def test_pinned_summary_does_not_fall_back_to_another_model(self):
+        snap = ProviderSnapshot("antigravity", "Antigravity", "A",
+                                windows=[UsageWindow("gemini-5h", "Gemini 5h", 13)])
+        missing = summary_snapshot(snap, "3p-wk")
+        self.assertIsNone(summary_window(missing))
+        self.assertEqual(summary_value(missing, True)[0], "—")
+        snap.windows.append(UsageWindow("3p-wk", "Claude/GPT wk", 0))
+        self.assertEqual(summary_value(summary_snapshot(snap, "3p-wk"), True)[0], "0%")
+
+    def test_local_summary_and_invalid_preferences(self):
+        snap = ProviderSnapshot("aider", "Aider", "A", windows=[
+            UsageWindow("session", "5h", detail="$1.00"), UsageWindow("weekly", "7d", detail="$3.00")])
+        self.assertEqual(summary_value(summary_snapshot(snap, "session"), True)[0], "$1.00")
+        self.assertEqual(Settings(summary_keys=["bad"]).summary_keys, {})
+        self.assertEqual(Settings(summary_keys={"a": None, "b": "", "c": "weekly"}).summary_keys,
+                         {"c": "weekly"})
 
     def test_mini_layout_adapts_to_count_and_scale(self):
         for count, columns in [(0, 1), (1, 1), (2, 2), (3, 3), (4, 2), (5, 3), (9, 3), (10, 4)]:

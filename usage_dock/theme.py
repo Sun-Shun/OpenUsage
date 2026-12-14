@@ -74,6 +74,13 @@ LIGHT = b"""
 CSS = b"""
 window.usage-window, window.usage-window.background { background: transparent; }
 .dock { padding: 10px 10px 7px; }
+menu.usage-choices { background: @surface; border: 1px solid @border; padding: 4px; }
+menu.usage-choices menuitem { padding: 6px 10px; border-radius: 5px; }
+menu.usage-choices menuitem label, menu.usage-choices arrow { color: @text; }
+menu.usage-choices menuitem:disabled label { color: @secondary; font-size: 12px; }
+menu.usage-choices menuitem:hover { background: @wash; }
+menu.usage-choices separator { background: @border; min-height: 1px; margin: 3px 6px; }
+menu.usage-choices radio { color: @accent; }
 .dock.rings { padding: 9px 10px; }
 .dock label.ring-mode { font-size: 11px; font-weight: 600; color: @secondary; }
 .dock-header { padding: 2px 1px 2px 3px; }

@@ -36,6 +36,7 @@ from .present import (
     has_usage,
     mini_layout,
     shown_percent,
+    summary_snapshot,
     summary_value,
     summary_window,
     tone,
@@ -153,7 +154,7 @@ class MacControls(Gtk.Box):
             cr.stroke()
         # Draw on the same center as the light, independent of the system font.
         cr.scale(0.86, 0.86)
-        cr.set_source_rgba(0, 0, 0, 0.78)
+        cr.set_source_rgba(0, 0, 0, 0.90)
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
         cr.set_line_width(1.35)
@@ -617,6 +618,7 @@ class UsageDock(Gtk.Window):
         self._click_timer = 0
         self._double_click = False
         self._summary_signature = None
+        self._summary_cells = {}
         self._hover_edge = ""
         self._drag_origin = (0, 0)
         self._reorder: dict | None = None
@@ -1063,6 +1065,7 @@ class UsageDock(Gtk.Window):
     def _accounts_changed(self, removed_id: str | None) -> None:
         if removed_id:
             self._removed_accounts.add(removed_id)
+            self.settings.summary_keys.pop(removed_id, None)
             self._snaps_by_id.pop(removed_id, None)
             self._snaps = [snap for snap in self._snaps if snap.id != removed_id]
             self.settings.hidden = [ident for ident in (self.settings.hidden or []) if ident != removed_id]
@@ -1483,8 +1486,7 @@ class UsageDock(Gtk.Window):
             _set_tone_class(number, color)
             cell.add(number)
             title = " · ".join(filter(None, (snap.name, localized_snapshot(snap).account, detail)))
-            cell.set_tooltip_text(title)
-            cell.get_accessible().set_name(title)
+            self._register_summary_cell(cell, snap.id, title)
             # Use half-column steps to center the final row of a partial grid.
             count = min(columns, len(snaps) - index // columns * columns)
             offset = columns - count if len(snaps) > columns else 0
@@ -1492,6 +1494,7 @@ class UsageDock(Gtk.Window):
         self._summary_items.add(grid)
 
     def _update_mini(self, snaps: list[ProviderSnapshot]) -> None:
+        snaps = [summary_snapshot(snap, self.settings.summary_keys.get(snap.id)) for snap in snaps]
         values = [summary_value(snap, self.settings.usage_show_used) for snap in snaps]
         size = self._summary_size()
         layout = None
@@ -1505,6 +1508,7 @@ class UsageDock(Gtk.Window):
                 self._resize_summary(*size)
             return
         self._summary_signature = signature
+        self._summary_cells.clear()
         items = self._summary_items
         for child in items.get_children():
             child.destroy()
@@ -1526,8 +1530,80 @@ class UsageDock(Gtk.Window):
         items.show_all()
         hint = tr("单击还原 · 双击切换迷你窗 · 滚动查看更多")
         hint += "\n" + tr("拖动四边单独调宽高，拖动四角同时调整，双击边缘恢复自动布局")
-        self._mini_row.set_tooltip_text(hint)
+        self._mini_row.set_tooltip_text(hint + "\n" + tr("右键选择显示的用量"))
         self._fit_summary()
+
+    def _register_summary_cell(self, widget, ident, title):
+        self._summary_cells[ident] = widget
+        widget.set_tooltip_text(title + "\n" + tr("右键选择显示的用量"))
+        widget.get_accessible().set_name(title)
+
+    def _select_summary(self, item, ident, key):
+        if not item.get_active() or ident in self._removed_accounts:
+            return
+        if key:
+            self.settings.summary_keys[ident] = key
+        else:
+            self.settings.summary_keys.pop(ident, None)
+        self._schedule_save()
+        if self._mini:
+            self._update_mini(self._shown_snaps())
+
+    def _usage_choices(self, snap):
+        menu = Gtk.Menu()
+        menu.get_style_context().add_class("usage-choices")
+        selected = self.settings.summary_keys.get(snap.id)
+        labels = {"5h": tr("5 小时"), "wk": tr("每周")}
+        options = {None: tr("自动选择")}
+        for window in snap.windows:
+            if window.key:
+                options.setdefault(window.key, labels.get(window.label, tr(window.label)))
+        if selected and selected not in options:
+            options[selected] = tr("所选用量暂未返回")
+        group = None
+        for key, label in options.items():
+            scoped = summary_snapshot(snap, key)
+            value, detail, _ = summary_value(scoped, self.settings.usage_show_used)
+            item = Gtk.RadioMenuItem.new_from_widget(group)
+            row = Gtk.Box(spacing=22)
+            name = _label(label)
+            name.set_max_width_chars(30)
+            row.pack_start(name, True, True, 0)
+            row.pack_end(Gtk.Label(label=value), False, False, 0)
+            item.add(row)
+            item.get_accessible().set_name(f"{label} {value}")
+            item.set_tooltip_text(detail)
+            item.set_active(key == selected)
+            item.connect("toggled", self._select_summary, snap.id, key)
+            menu.append(item)
+            group = item
+        return menu
+
+    def _summary_menu(self, x, y):
+        # Resolve against fresh data even if only an unselected quota changed.
+        snaps = self._shown_snaps()
+        if not snaps:
+            return None
+        menu = Gtk.Menu()
+        menu.get_style_context().add_class("usage-choices")
+        for snap in snaps:
+            cell = self._summary_cells.get(snap.id)
+            point = self.translate_coordinates(cell, x, y) if cell else None
+            hit = (point and 0 <= point[0] < cell.get_allocated_width()
+                   and 0 <= point[1] < cell.get_allocated_height())
+            title = " · ".join(filter(None, (snap.name, localized_snapshot(snap).account)))
+            if hit or len(snaps) == 1:
+                choices = self._usage_choices(snap)
+                mode = tr("已用" if self.settings.usage_show_used else "剩余")
+                header = Gtk.MenuItem.new_with_label(f"{title} · {mode}")
+                header.set_sensitive(False)
+                choices.prepend(Gtk.SeparatorMenuItem())
+                choices.prepend(header)
+                return choices
+            item = Gtk.MenuItem.new_with_label(title)
+            item.set_submenu(self._usage_choices(snap))
+            menu.append(item)
+        return menu
 
     def _strip_items(self, snaps, values):
         items = self._summary_items
@@ -1555,8 +1631,7 @@ class UsageDock(Gtk.Window):
             _set_tone_class(label, color)
             row.pack_end(label, False, False, 0)
             title = " · ".join(filter(None, (snap.name, localized_snapshot(snap).account, detail)))
-            row.set_tooltip_text(title)
-            row.get_accessible().set_name(title)
+            self._register_summary_cell(row, snap.id, title)
             grid.attach(row, i % columns, i // columns, 1, 1)
 
     def _fit_summary(self) -> None:
@@ -2083,6 +2158,18 @@ class UsageDock(Gtk.Window):
         return resize_edge(event.x_root - left, event.y_root - top, *self.get_size())
 
     def _on_edge_press(self, widget, event) -> bool:
+        if self._mini and (event.button == 3 or
+                           (_MACOS and event.button == 1 and getattr(event, "state", 0) & Gdk.ModifierType.CONTROL_MASK)):
+            self._cancel_click()
+            self._press = None
+            left, top = self.get_position()
+            menu = self._summary_menu(int(event.x_root - left), int(event.y_root - top))
+            if menu:
+                menu.attach_to_widget(self, None)
+                menu.connect("selection-done", lambda widget: widget.destroy())
+                menu.show_all()
+                menu.popup_at_pointer(event)
+            return True
         if edge := self._edge_at(event):
             return self._start_resize(event, edge)
         return self._on_press(widget, event) if self._mini else False
